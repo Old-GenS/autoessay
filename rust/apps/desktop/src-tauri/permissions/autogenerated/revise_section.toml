@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-revise-section"
+description = "Enables the revise_section command without any pre-configured scope."
+commands.allow = ["revise_section"]
+
+[[permission]]
+identifier = "deny-revise-section"
+description = "Denies the revise_section command without any pre-configured scope."
+commands.deny = ["revise_section"]

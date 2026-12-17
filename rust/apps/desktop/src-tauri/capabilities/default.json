@@ -1,0 +1,40 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "What the main window may call: the app's own commands and the dialog, opener and window-state plugins. Nothing else.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "allow-list-styles",
+    "allow-plan-run",
+    "allow-preflight",
+    "allow-start-run",
+    "allow-cancel-run",
+    "allow-active-run",
+    "allow-list-projects",
+    "allow-load-project",
+    "allow-read-revision",
+    "allow-save-section",
+    "allow-evaluate-section",
+    "allow-revise-section",
+    "allow-run-panel",
+    "allow-run-improve",
+    "allow-export-essay",
+    "allow-delete-project",
+    "allow-set-api-key",
+    "allow-has-api-key",
+    "allow-delete-api-key",
+    "allow-test-api-key",
+    "allow-get-settings",
+    "allow-save-settings",
+    "allow-confirm-quit",
+    "dialog:allow-open",
+    "dialog:allow-save",
+    "dialog:allow-ask",
+    "dialog:allow-message",
+    "opener:allow-reveal-item-in-dir",
+    "window-state:default"
+  ]
+}

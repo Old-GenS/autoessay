@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-active-run"
+description = "Enables the active_run command without any pre-configured scope."
+commands.allow = ["active_run"]
+
+[[permission]]
+identifier = "deny-active-run"
+description = "Denies the active_run command without any pre-configured scope."
+commands.deny = ["active_run"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-export-essay"
+description = "Enables the export_essay command without any pre-configured scope."
+commands.allow = ["export_essay"]
+
+[[permission]]
+identifier = "deny-export-essay"
+description = "Denies the export_essay command without any pre-configured scope."
+commands.deny = ["export_essay"]
