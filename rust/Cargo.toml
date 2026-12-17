@@ -5,7 +5,15 @@ members = [
     "crates/autoessay-providers",
     "crates/autoessay-pipeline",
     "crates/autoessay-cli",
-    # "apps/desktop/src-tauri",
+    "apps/desktop/src-tauri",
+]
+# Plain `cargo build` and `cargo test` skip the desktop app, which needs the
+# WebView libraries on Linux. Use `--workspace` or `-p autoessay-desktop`.
+default-members = [
+    "crates/autoessay-core",
+    "crates/autoessay-providers",
+    "crates/autoessay-pipeline",
+    "crates/autoessay-cli",
 ]
 
 [workspace.package]

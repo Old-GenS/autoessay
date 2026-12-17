@@ -6,11 +6,10 @@
 //!   autoessay revise --section sec_02 --feedback "..." --project-dir DIR
 //!   autoessay styles
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand};
 
-use autoessay_pipeline::domains::StyleProfile;
 use autoessay_pipeline::error::{CliError, CliResult};
 use autoessay_pipeline::llm::LlmClient;
 use autoessay_pipeline::orchestrator::{
@@ -20,6 +19,7 @@ use autoessay_pipeline::phases::{
     propose_prompt_improvements, render_panel, run_reader_panel, ReviseConfig,
 };
 use autoessay_pipeline::preflight::project_slug;
+use autoessay_pipeline::project::{project_context, read_project_essay, resolve_style};
 use autoessay_pipeline::styles::{list_profiles, load_profile};
 
 /// autoessay — autonomous non-fiction essay pipeline.
@@ -235,6 +235,7 @@ async fn cmd_run<C: LlmClient + Sync>(args: &RunArgs, llm: &C) -> CliResult<()> 
         verify_sources: !args.no_verify_sources,
         review_outline: !args.no_outline_review,
         double_judge: args.double_judge,
+        crossref_email: None,
         revise: ReviseConfig {
             max_cycles: args.max_cycles,
             ..ReviseConfig::default()
@@ -338,64 +339,6 @@ async fn cmd_panel<C: LlmClient>(args: &PanelArgs, llm: &C) -> CliResult<()> {
     Ok(())
 }
 
-/// Build the context passed to the prompt-improvement phase.
-fn project_context(project_dir: &Path) -> CliResult<String> {
-    let state_path = project_dir.join("state.json");
-    let essay = read_project_essay(project_dir)?;
-    let mut out = String::from("# Project context\n\n");
-    if state_path.exists() {
-        let state = std::fs::read_to_string(&state_path)?;
-        out.push_str("## state.json (scores, flags, claims, evaluation notes)\n\n```json\n");
-        out.push_str(&truncate(&state, 16_000));
-        out.push_str("\n```\n\n");
-    }
-    out.push_str("## essay.md\n\n");
-    out.push_str(&truncate(&essay, 24_000));
-    out.push('\n');
-    Ok(out)
-}
-
-/// Read essay.md, falling back to concatenated sections for older projects.
-fn read_project_essay(project_dir: &Path) -> CliResult<String> {
-    let essay_path = project_dir.join("essay.md");
-    if essay_path.exists() {
-        return Ok(std::fs::read_to_string(&essay_path)?);
-    }
-    let sections_dir = project_dir.join("sections");
-    let mut paths: Vec<PathBuf> = match std::fs::read_dir(&sections_dir) {
-        Ok(entries) => entries
-            .flatten()
-            .map(|entry| entry.path())
-            .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
-            .collect(),
-        Err(_) => Vec::new(),
-    };
-    paths.sort();
-    let mut out = String::new();
-    for path in paths {
-        out.push_str(&std::fs::read_to_string(&path)?);
-        out.push_str("\n\n");
-    }
-    if out.trim().is_empty() {
-        return Err(CliError::project(format!(
-            "no essay.md or sections/*.md found in {}",
-            project_dir.display()
-        )));
-    }
-    Ok(out)
-}
-
-fn truncate(text: &str, max: usize) -> String {
-    if text.len() <= max {
-        return text.to_string();
-    }
-    let mut end = max;
-    while end > 0 && !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}…", &text[..end])
-}
-
 fn cmd_styles(args: &StylesArgs) -> CliResult<()> {
     let names = list_profiles(args.dir.as_deref());
     if names.is_empty() {
@@ -409,20 +352,6 @@ fn cmd_styles(args: &StylesArgs) -> CliResult<()> {
         }
     }
     Ok(())
-}
-
-/// Resolve a style profile, preferring the explicit flag, then state.json.
-fn resolve_style(explicit: Option<&str>, project_dir: &Path) -> CliResult<StyleProfile> {
-    if let Some(name) = explicit {
-        return load_profile(name, None);
-    }
-    let state_path = project_dir.join("state.json");
-    if let Ok(json) = std::fs::read_to_string(&state_path) {
-        if let Ok(state) = autoessay_pipeline::domains::ProjectState::from_json(&json) {
-            return load_profile(&state.style_profile, None);
-        }
-    }
-    load_profile("magazine", None)
 }
 
 fn default_project_dir(seed: &str) -> PathBuf {

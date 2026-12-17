@@ -10,12 +10,13 @@ use std::path::{Path, PathBuf};
 
 use autoessay_core::{
     EvaluationResult, OutlineReview, Phase, ProjectState, RunStatus, SectionState, SectionStatus,
-    SourcesFile, StyleMetrics,
+    SourcesFile, StyleMetrics, StyleProfile,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::error::{PipelineError, PipelineResult};
 use crate::orchestrator::{scores_of, write_state};
+use crate::styles::load_profile;
 
 /// One row of the project list.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -478,4 +479,73 @@ pub fn leading_heading(body: &str) -> Option<String> {
     } else {
         Some(title.to_string())
     }
+}
+
+/// Build the context passed to the prompt-improvement phase (`improve`).
+pub fn project_context(project_dir: &Path) -> PipelineResult<String> {
+    let state_path = project_dir.join("state.json");
+    let essay = read_project_essay(project_dir)?;
+    let mut out = String::from("# Project context\n\n");
+    if state_path.exists() {
+        let state = std::fs::read_to_string(&state_path)?;
+        out.push_str("## state.json (scores, flags, claims, evaluation notes)\n\n```json\n");
+        out.push_str(&truncate_text(&state, 16_000));
+        out.push_str("\n```\n\n");
+    }
+    out.push_str("## essay.md\n\n");
+    out.push_str(&truncate_text(&essay, 24_000));
+    out.push('\n');
+    Ok(out)
+}
+/// Read essay.md, falling back to concatenated sections for older projects.
+pub fn read_project_essay(project_dir: &Path) -> PipelineResult<String> {
+    let essay_path = project_dir.join("essay.md");
+    if essay_path.exists() {
+        return Ok(std::fs::read_to_string(&essay_path)?);
+    }
+    let sections_dir = project_dir.join("sections");
+    let mut paths: Vec<PathBuf> = match std::fs::read_dir(&sections_dir) {
+        Ok(entries) => entries
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
+            .collect(),
+        Err(_) => Vec::new(),
+    };
+    paths.sort();
+    let mut out = String::new();
+    for path in paths {
+        out.push_str(&std::fs::read_to_string(&path)?);
+        out.push_str("\n\n");
+    }
+    if out.trim().is_empty() {
+        return Err(PipelineError::project(format!(
+            "no essay.md or sections/*.md found in {}",
+            project_dir.display()
+        )));
+    }
+    Ok(out)
+}
+pub fn truncate_text(text: &str, max: usize) -> String {
+    if text.len() <= max {
+        return text.to_string();
+    }
+    let mut end = max;
+    while end > 0 && !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}…", &text[..end])
+}
+/// Resolve a style profile, preferring the explicit flag, then state.json.
+pub fn resolve_style(explicit: Option<&str>, project_dir: &Path) -> PipelineResult<StyleProfile> {
+    if let Some(name) = explicit {
+        return load_profile(name, None);
+    }
+    let state_path = project_dir.join("state.json");
+    if let Ok(json) = std::fs::read_to_string(&state_path) {
+        if let Ok(state) = ProjectState::from_json(&json) {
+            return load_profile(&state.style_profile, None);
+        }
+    }
+    load_profile("magazine", None)
 }

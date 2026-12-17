@@ -317,6 +317,16 @@ impl CrossrefResolver {
         }
     }
 
+    /// Build a resolver that sends `mailto` to Crossref, or the
+    /// `CROSSREF_EMAIL` environment variable when `mailto` is `None`.
+    pub fn with_mailto(mailto: Option<String>) -> Self {
+        let mut resolver = Self::new();
+        if let Some(email) = mailto.filter(|v| !v.trim().is_empty()) {
+            resolver.mailto = Some(email.trim().to_string());
+        }
+        resolver
+    }
+
     fn user_agent(&self) -> String {
         match &self.mailto {
             Some(email) => format!("autoessay/0.1 (mailto:{email})"),

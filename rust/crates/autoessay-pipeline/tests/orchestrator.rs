@@ -103,6 +103,7 @@ async fn orchestrator_end_to_end_produces_expected_files() {
         verify_sources: false,
         review_outline: false,
         double_judge: false,
+        crossref_email: None,
         revise: ReviseConfig {
             max_cycles: 3,
             ..ReviseConfig::default()
@@ -196,6 +197,7 @@ async fn outline_review_gate_regenerates_a_weak_outline() {
         verify_sources: false,
         review_outline: true,
         double_judge: false,
+        crossref_email: None,
         revise: ReviseConfig::default(),
     };
 
@@ -242,6 +244,7 @@ async fn orchestrator_writes_revisions_when_multiple_cycles() {
         verify_sources: false,
         review_outline: false,
         double_judge: false,
+        crossref_email: None,
         revise: ReviseConfig {
             max_cycles: 3,
             exclude_provider: None,
@@ -285,6 +288,7 @@ async fn orchestrator_errors_on_outline_without_sections() {
         verify_sources: false,
         review_outline: false,
         double_judge: false,
+        crossref_email: None,
         revise: ReviseConfig::default(),
     };
 
@@ -330,6 +334,7 @@ async fn orchestrator_refuses_same_drafting_and_evaluation_model() {
         verify_sources: false,
         review_outline: false,
         double_judge: false,
+        crossref_email: None,
         revise: ReviseConfig::default(),
     };
 

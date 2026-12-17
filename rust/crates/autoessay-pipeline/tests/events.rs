@@ -36,6 +36,7 @@ fn config(dir: PathBuf, review_outline: bool) -> PipelineConfig {
         verify_sources: false,
         review_outline,
         double_judge: false,
+        crossref_email: None,
         revise: ReviseConfig {
             max_cycles: 3,
             ..ReviseConfig::default()

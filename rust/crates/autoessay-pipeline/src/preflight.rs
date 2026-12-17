@@ -77,6 +77,7 @@ impl RunInput {
             verify_sources: self.verify_sources,
             review_outline: self.outline_review,
             double_judge: self.double_judge,
+            crossref_email: None,
             revise: ReviseConfig {
                 max_cycles: self.max_cycles,
                 ..ReviseConfig::default()

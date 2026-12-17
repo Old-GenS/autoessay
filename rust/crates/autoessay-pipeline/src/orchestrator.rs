@@ -61,6 +61,9 @@ pub struct PipelineConfig {
     pub review_outline: bool,
     /// Ask a second (different) model to score evaluations, then average.
     pub double_judge: bool,
+    /// Contact email sent to Crossref for polite lookups. `None` falls back
+    /// to the `CROSSREF_EMAIL` environment variable.
+    pub crossref_email: Option<String>,
     /// Revise-loop configuration (max cycles, plateau, anti-self-review).
     pub revise: ReviseConfig,
 }
@@ -228,7 +231,7 @@ async fn run_stages<C: LlmClient + Sync>(
     let mut verification = VerificationSummary::default();
     if config.verify_sources && !sources.sources.is_empty() {
         enter(ctx, stage, Stage::VerifySources)?;
-        let resolver = CrossrefResolver::new();
+        let resolver = CrossrefResolver::with_mailto(config.crossref_email.clone());
         verification = ctx
             .race(async { Ok(verify_sources(&mut sources, &resolver).await) })
             .await?;
