@@ -311,7 +311,9 @@ impl CrossrefResolver {
             .unwrap_or_default();
         CrossrefResolver {
             client,
-            mailto: std::env::var("CROSSREF_EMAIL").ok().filter(|v| !v.is_empty()),
+            mailto: std::env::var("CROSSREF_EMAIL")
+                .ok()
+                .filter(|v| !v.is_empty()),
         }
     }
 
@@ -361,8 +363,8 @@ impl MetadataResolver for CrossrefResolver {
     }
 
     async fn search_title(&self, title: &str) -> Result<Option<WorkMeta>, String> {
-        let mut url = reqwest::Url::parse("https://api.crossref.org/works")
-            .map_err(|e| e.to_string())?;
+        let mut url =
+            reqwest::Url::parse("https://api.crossref.org/works").map_err(|e| e.to_string())?;
         url.query_pairs_mut()
             .append_pair("query.bibliographic", title)
             .append_pair("rows", "3")

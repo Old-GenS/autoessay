@@ -2,14 +2,15 @@
 //!
 //! Ports Python pipeline/research.py verbatim, including the prompt text.
 
-use crate::domains::StyleProfile;
 use crate::docs::load_program_section;
+use crate::domains::StyleProfile;
 use crate::error::CliResult;
 use crate::llm::{ChatMessage, ChatRequest, LlmClient};
 
 /// Fallback research instructions if program.md is unavailable.
 /// Verbatim from Python _default_research_program.
-pub const DEFAULT_RESEARCH_PROGRAM: &str = "You are a research assistant. Given a topic, produce structured research notes.
+pub const DEFAULT_RESEARCH_PROGRAM: &str =
+    "You are a research assistant. Given a topic, produce structured research notes.
 
 Output format:
 ## <Topic>
@@ -50,9 +51,8 @@ pub async fn generate_research<C: LlmClient>(
 
     let mut system_prompt = program;
     if let Some(style) = style {
-        system_prompt.push_str(
-            "\n\nStyle context (for reference — research output is style-agnostic):",
-        );
+        system_prompt
+            .push_str("\n\nStyle context (for reference — research output is style-agnostic):");
         system_prompt.push('\n');
         system_prompt.push_str(&style.prompt_instructions);
     }

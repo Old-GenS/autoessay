@@ -126,8 +126,7 @@ fn slice_at(s: &str, idx: usize) -> String {
 /// Extract the body under a heading (any level) up to the next heading.
 fn extract_heading_body(text: &str, heading: &str) -> String {
     // Find a markdown heading line whose text equals or contains the heading.
-    let heading_re = match Regex::new(&format!(r"(?m)^#{{1,6}}\s+{}\s*$", regex::escape(heading)))
-    {
+    let heading_re = match Regex::new(&format!(r"(?m)^#{{1,6}}\s+{}\s*$", regex::escape(heading))) {
         Ok(re) => re,
         Err(_) => return String::new(),
     };

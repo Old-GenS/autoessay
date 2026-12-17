@@ -2,14 +2,15 @@
 //!
 //! Ports Python pipeline/outline.py verbatim, including the prompt text.
 
-use crate::domains::StyleProfile;
 use crate::docs::load_program_section;
+use crate::domains::StyleProfile;
 use crate::error::CliResult;
 use crate::llm::{ChatMessage, ChatRequest, LlmClient};
 
 /// Fallback outline instructions if program.md is unavailable.
 /// Verbatim from Python _default_outline_program.
-pub const DEFAULT_OUTLINE_PROGRAM: &str = "You are a structural editor. Given research notes, produce a thesis and section map.
+pub const DEFAULT_OUTLINE_PROGRAM: &str =
+    "You are a structural editor. Given research notes, produce a thesis and section map.
 
 Output format:
 ## Thesis

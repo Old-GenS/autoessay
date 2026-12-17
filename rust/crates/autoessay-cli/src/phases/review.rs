@@ -90,9 +90,10 @@ pub async fn run_reader_panel<C: LlmClient>(
              observations. Do not rewrite the essay.",
             style.name
         );
-        let request = ChatRequest::for_role("reader_panel", vec![ChatMessage::user(format!(
-            "## Essay\n\n{essay}"
-        ))])
+        let request = ChatRequest::for_role(
+            "reader_panel",
+            vec![ChatMessage::user(format!("## Essay\n\n{essay}"))],
+        )
         .system(system)
         .temperature(0.4)
         .max_tokens(1200);
@@ -110,7 +111,11 @@ pub async fn run_reader_panel<C: LlmClient>(
 pub fn render_panel(reviews: &[PanelReview]) -> String {
     let mut out = String::from("# Reader panel\n\n");
     for review in reviews {
-        out.push_str(&format!("## {}\n\n{}\n\n", review.persona, review.review.trim()));
+        out.push_str(&format!(
+            "## {}\n\n{}\n\n",
+            review.persona,
+            review.review.trim()
+        ));
     }
     out.trim_end().to_string() + "\n"
 }

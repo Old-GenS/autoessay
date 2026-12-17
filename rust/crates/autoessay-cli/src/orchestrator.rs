@@ -34,9 +34,7 @@ use crate::phases::{
     ReviseConfig, SectionBrief,
 };
 use crate::sources::extract_sources;
-use crate::verify::{
-    verification_context, verify_sources, CrossrefResolver, VerificationSummary,
-};
+use crate::verify::{verification_context, verify_sources, CrossrefResolver, VerificationSummary};
 
 /// Knobs for a full pipeline run.
 #[derive(Debug, Clone)]
@@ -180,14 +178,7 @@ pub async fn run_pipeline<C: LlmClient>(
                         config,
                         &format!("Outline needs work: {}", review.issue_summary()),
                     );
-                    match revise_outline(
-                        llm,
-                        &outline_md,
-                        &review,
-                        &research_context,
-                        style,
-                    )
-                    .await
+                    match revise_outline(llm, &outline_md, &review, &research_context, style).await
                     {
                         Ok(revised) => {
                             let reparsed = parse_outline(&revised);
@@ -286,7 +277,8 @@ pub async fn run_pipeline<C: LlmClient>(
             revise_config.judge_role = Some("judge".to_string());
         }
 
-        let outcome = revise_until_pass(llm, &draft, &research_context, style, &revise_config).await?;
+        let outcome =
+            revise_until_pass(llm, &draft, &research_context, style, &revise_config).await?;
 
         // Write the final section file (title heading + body).
         let body = format!("## {}\n\n{}", section.title, outcome.final_section);
@@ -400,8 +392,11 @@ pub async fn evaluate_project_section<C: LlmClient>(
     style: &StyleProfile,
 ) -> CliResult<EvaluationResult> {
     let research = research_context_from_project(project_dir)?;
-    let section_body =
-        read_file(&project_dir.join("sections").join(format!("{section_id}.md")))?;
+    let section_body = read_file(
+        &project_dir
+            .join("sections")
+            .join(format!("{section_id}.md")),
+    )?;
     let section_text = strip_leading_heading(&section_body);
     evaluate_section(llm, &section_text, &research, style, None).await
 }
@@ -416,7 +411,9 @@ pub async fn revise_project_section<C: LlmClient>(
     style: &StyleProfile,
 ) -> CliResult<SectionReport> {
     let research = research_context_from_project(project_dir)?;
-    let section_path = project_dir.join("sections").join(format!("{section_id}.md"));
+    let section_path = project_dir
+        .join("sections")
+        .join(format!("{section_id}.md"));
     let section_body = read_file(&section_path)?;
     let section_text = strip_leading_heading(&section_body);
     let title = leading_heading(&section_body).unwrap_or_else(|| section_id.to_string());

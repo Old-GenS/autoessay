@@ -17,7 +17,8 @@ use super::evaluation::{evaluate_section, evaluate_section_ensemble, format_scor
 
 /// Fallback revision-brief instructions if program.md is unavailable.
 /// Verbatim from Python _default_revision_brief_program.
-pub const DEFAULT_REVISION_BRIEF_PROGRAM: &str = "You are a revising editor. Given evaluation feedback, produce a revision brief.
+pub const DEFAULT_REVISION_BRIEF_PROGRAM: &str =
+    "You are a revising editor. Given evaluation feedback, produce a revision brief.
 
 Output a numbered list of specific, actionable changes:
 1. [Paragraph 2] Fix the unsupported claim about X — either source it or remove it.
@@ -32,7 +33,8 @@ Rules:
 
 /// Fallback revision instructions if program.md is unavailable.
 /// Verbatim from Python _default_revise_program.
-pub const DEFAULT_REVISE_PROGRAM: &str = "You are a revising editor. Rewrite the section following the revision brief.
+pub const DEFAULT_REVISE_PROGRAM: &str =
+    "You are a revising editor. Rewrite the section following the revision brief.
 
 Rules:
 - Address every item in the revision brief.
@@ -218,15 +220,8 @@ pub async fn revise_until_pass<C: LlmClient>(
         let exclude = config.exclude_provider.as_deref();
         let evaluation = match config.judge_role.as_deref() {
             Some(judge_role) => {
-                evaluate_section_ensemble(
-                    llm,
-                    &current,
-                    research_notes,
-                    style,
-                    exclude,
-                    judge_role,
-                )
-                .await?
+                evaluate_section_ensemble(llm, &current, research_notes, style, exclude, judge_role)
+                    .await?
             }
             None => evaluate_section(llm, &current, research_notes, style, exclude).await?,
         };

@@ -13,7 +13,8 @@ fn magazine() -> autoessay_core::StyleProfile {
 
 #[tokio::test]
 async fn prompt_improvement_uses_revision_brief_role_and_project_context() {
-    let mock = MockLlm::always("## Recurring failures\n- weak ledes\n\n## Proposed patches\n1. ...");
+    let mock =
+        MockLlm::always("## Recurring failures\n- weak ledes\n\n## Proposed patches\n1. ...");
     let context = "# Project context\n\nstate.json: accuracy 6.5, flags: weak lede";
     let out = propose_prompt_improvements(&mock, context, &magazine())
         .await

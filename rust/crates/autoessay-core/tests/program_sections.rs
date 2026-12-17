@@ -1,7 +1,6 @@
 //! Tests: program.md section extraction.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-
 use autoessay_core::program::load_program_section;
 
 const FIXTURE: &str = "# Program\n\nIntro text.\n\n## Phase 1: Research (gen_research.py)\n\nDo the research.\nLine two.\n\n## Phase 2: Outline (gen_outline.py)\n\nMake an outline.\n\n## Phase 3: Evaluation (evaluate.py)\n\nScore it.\n";
@@ -58,10 +57,7 @@ fn matches_heading_whose_script_name_is_backticked() {
 
 #[test]
 fn matches_backticked_heading_case_insensitively() {
-    let got = load_program_section(
-        BACKTICKED_FIXTURE,
-        "phase 2: drafting (draft_section.py)",
-    );
+    let got = load_program_section(BACKTICKED_FIXTURE, "phase 2: drafting (draft_section.py)");
     assert_eq!(got, Some("Write well.".to_string()));
 }
 

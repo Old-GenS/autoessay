@@ -97,7 +97,8 @@ async fn matching_doi_is_verified() {
 
 #[tokio::test]
 async fn doi_resolving_to_a_different_paper_is_a_mismatch() {
-    let resolver = FakeResolver::new().with_doi("10.1234/abc", work("Deep learning for chess engines"));
+    let resolver =
+        FakeResolver::new().with_doi("10.1234/abc", work("Deep learning for chess engines"));
     let mut sources = SourcesFile {
         sources: vec![source(
             "src_01",
@@ -204,7 +205,11 @@ async fn resolver_error_is_recorded_not_fatal() {
 fn title_similarity_ignores_case_and_punctuation() {
     let a = "Remote Work and Company Culture: Evidence from 2020-2024";
     let b = "remote work and company culture evidence from 2020 2024";
-    assert!(title_similarity(a, b) > 0.95, "similarity={}", title_similarity(a, b));
+    assert!(
+        title_similarity(a, b) > 0.95,
+        "similarity={}",
+        title_similarity(a, b)
+    );
     let unrelated = title_similarity(a, "Quantum error correction with surface codes");
     assert!(unrelated < 0.2, "similarity={unrelated}");
 }

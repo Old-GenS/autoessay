@@ -1,7 +1,6 @@
 //! Tests: state.json / sources.json round-trips and exact field names.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-
 use autoessay_core::eval::{HallucinationFlag, Severity};
 use autoessay_core::state::{
     Phase, ProjectState, Scores, SectionState, SectionStatus, Source, SourcesFile,
@@ -71,7 +70,10 @@ fn project_state_round_trips_with_exact_field_names() {
     assert_eq!(back.phase, Phase::Drafting);
     assert_eq!(back.sections[0].revision_cycles, 2);
     assert_eq!(back.sections[0].hallucination_flags.len(), 1);
-    assert_eq!(back.sections[0].hallucination_flags[0].severity, Severity::Minor);
+    assert_eq!(
+        back.sections[0].hallucination_flags[0].severity,
+        Severity::Minor
+    );
 }
 
 #[test]

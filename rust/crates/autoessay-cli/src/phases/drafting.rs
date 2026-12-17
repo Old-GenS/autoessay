@@ -5,8 +5,8 @@
 //! runtime program.md Phase 2 instructions and the length/audience controls the
 //! CLI advertises.
 
-use crate::domains::StyleProfile;
 use crate::docs::{load_anti_slop, load_program_section};
+use crate::domains::StyleProfile;
 use crate::error::CliResult;
 use crate::llm::{ChatMessage, ChatRequest, LlmClient};
 
@@ -83,7 +83,9 @@ pub fn build_user_prompt(
     if let Some(srcs) = sources {
         if !srcs.is_empty() {
             let src_list = srcs.join(", ");
-            parts.push(format!("\n\n## Sources for This Section\n\nUse these sources: {src_list}"));
+            parts.push(format!(
+                "\n\n## Sources for This Section\n\nUse these sources: {src_list}"
+            ));
         }
     }
 
@@ -98,9 +100,7 @@ pub fn build_user_prompt(
     }
 
     // Section-specific brief goes last so the shared prefix stays cacheable.
-    parts.push(format!(
-        "\n\n## Section Brief\n\n## {title}\n\n{purpose}"
-    ));
+    parts.push(format!("\n\n## Section Brief\n\n## {title}\n\n{purpose}"));
 
     if let Some(brief) = brief {
         parts.push(brief.prompt_block());

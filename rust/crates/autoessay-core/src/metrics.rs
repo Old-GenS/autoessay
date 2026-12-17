@@ -99,8 +99,7 @@ impl StyleMetrics {
             .count();
         let passive_ratio = passive_sentences as f64 / sentence_count as f64;
 
-        let unique: std::collections::HashSet<&str> =
-            words.iter().map(String::as_str).collect();
+        let unique: std::collections::HashSet<&str> = words.iter().map(String::as_str).collect();
 
         StyleMetrics {
             words: word_count,
@@ -109,11 +108,11 @@ impl StyleMetrics {
             sentence_length_stddev: stddev,
             flesch_reading_ease: round2(flesch),
             passive_ratio: round2(passive_ratio),
-            hedge_count: words.iter().filter(|w| HEDGES.contains(&w.as_str())).count() as u32,
-            nominalization_count: words
+            hedge_count: words
                 .iter()
-                .filter(|w| is_nominalization(w))
+                .filter(|w| HEDGES.contains(&w.as_str()))
                 .count() as u32,
+            nominalization_count: words.iter().filter(|w| is_nominalization(w)).count() as u32,
             first_person_count: words
                 .iter()
                 .filter(|w| FIRST_PERSON.contains(&w.as_str()))
@@ -235,15 +234,12 @@ fn is_nominalization(word: &str) -> bool {
 fn is_contraction(raw: &str) -> bool {
     let token = raw.trim_matches(|c: char| !c.is_alphanumeric() && c != '\'');
     token.contains('\'')
-        && token
-            .split('\'')
-            .nth(1)
-            .is_some_and(|suffix| {
-                matches!(
-                    suffix.to_lowercase().as_str(),
-                    "t" | "s" | "re" | "ve" | "ll" | "d" | "m"
-                )
-            })
+        && token.split('\'').nth(1).is_some_and(|suffix| {
+            matches!(
+                suffix.to_lowercase().as_str(),
+                "t" | "s" | "re" | "ve" | "ll" | "d" | "m"
+            )
+        })
 }
 
 fn is_adverb_ly(word: &str) -> bool {

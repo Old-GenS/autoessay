@@ -50,10 +50,7 @@ pub fn extract_sources(research_notes: &str) -> SourcesFile {
 fn parse_source_line(id: &str, rest: &str) -> Source {
     let segments: Vec<&str> = rest.split(',').map(|s| s.trim()).collect();
 
-    let title = segments
-        .first()
-        .map(|s| s.to_string())
-        .unwrap_or_default();
+    let title = segments.first().map(|s| s.to_string()).unwrap_or_default();
 
     // Find a URL anywhere in the tail.
     let url = Regex::new(r"https?://\S+")

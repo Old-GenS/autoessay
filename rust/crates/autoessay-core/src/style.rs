@@ -238,26 +238,21 @@ impl StyleProfile {
             }
         };
 
-        let group = |key: &str| -> Option<&serde_yaml::Mapping> {
-            get(key).and_then(|v| v.as_mapping())
-        };
+        let group =
+            |key: &str| -> Option<&serde_yaml::Mapping> { get(key).and_then(|v| v.as_mapping()) };
 
         let group_get = |group_key: &str, field: &str| -> Option<&serde_yaml::Value> {
-            group(group_key)
-                .and_then(|m| m.get(serde_yaml::Value::String(field.to_string())))
+            group(group_key).and_then(|m| m.get(serde_yaml::Value::String(field.to_string())))
         };
 
         let as_str = |v: Option<&serde_yaml::Value>| -> Option<String> {
             v.and_then(|x| x.as_str()).map(|s| s.to_string())
         };
 
-        let as_bool = |v: Option<&serde_yaml::Value>| -> Option<bool> {
-            v.and_then(|x| x.as_bool())
-        };
+        let as_bool =
+            |v: Option<&serde_yaml::Value>| -> Option<bool> { v.and_then(|x| x.as_bool()) };
 
-        let as_f64 = |v: Option<&serde_yaml::Value>| -> Option<f64> {
-            v.and_then(|x| x.as_f64())
-        };
+        let as_f64 = |v: Option<&serde_yaml::Value>| -> Option<f64> { v.and_then(|x| x.as_f64()) };
 
         let as_str_list = |v: Option<&serde_yaml::Value>| -> Vec<String> {
             v.and_then(|x| x.as_sequence())
@@ -316,9 +311,10 @@ impl StyleProfile {
                 "off" => HallucinationGate::Off,
                 _ => HallucinationGate::Lenient,
             },
-            require_citation_per_claim: as_bool(
-                group_get("pipeline", "require_citation_per_claim"),
-            )
+            require_citation_per_claim: as_bool(group_get(
+                "pipeline",
+                "require_citation_per_claim",
+            ))
             .unwrap_or(false),
             allow_unsourced_opinion: as_bool(group_get("pipeline", "allow_unsourced_opinion"))
                 .unwrap_or(true),
@@ -484,7 +480,10 @@ pub fn list_profiles(styles_dir: Option<&Path>) -> Vec<String> {
     };
 
     if names.is_empty() && styles_dir.is_none() {
-        names = BUILTIN_PROFILES.iter().map(|(n, _)| n.to_string()).collect();
+        names = BUILTIN_PROFILES
+            .iter()
+            .map(|(n, _)| n.to_string())
+            .collect();
     }
 
     names.sort();
@@ -492,9 +491,7 @@ pub fn list_profiles(styles_dir: Option<&Path>) -> Vec<String> {
 }
 
 /// Load every profile in the styles directory, keyed by name.
-pub fn load_all_profiles(
-    styles_dir: Option<&Path>,
-) -> CoreResult<BTreeMap<String, StyleProfile>> {
+pub fn load_all_profiles(styles_dir: Option<&Path>) -> CoreResult<BTreeMap<String, StyleProfile>> {
     let names = list_profiles(styles_dir);
     let mut out = BTreeMap::new();
     for name in names {

@@ -27,7 +27,7 @@ pub use outline::generate_outline;
 pub use outline_parse::{parse_outline, OutlineSection, ParsedOutline};
 pub use outline_review::{
     build_outline_review_system_prompt, build_outline_review_user_prompt,
-    outline_review_response_format, parse_outline_review, revise_outline, review_outline,
+    outline_review_response_format, parse_outline_review, review_outline, revise_outline,
 };
 pub use research::generate_research;
 pub use review::{propose_prompt_improvements, render_panel, run_reader_panel, PanelReview};
@@ -72,10 +72,10 @@ pub async fn chat_with_continuation<C: LlmClient>(
         if !truncated || attempt == MAX_CONTINUATIONS {
             break;
         }
-        request.messages.push(ChatMessage::assistant(response.content));
         request
             .messages
-            .push(ChatMessage::user(CONTINUE_PROMPT));
+            .push(ChatMessage::assistant(response.content));
+        request.messages.push(ChatMessage::user(CONTINUE_PROMPT));
     }
 
     last.ok_or_else(|| CliError::Llm("continuation loop produced no response".to_string()))

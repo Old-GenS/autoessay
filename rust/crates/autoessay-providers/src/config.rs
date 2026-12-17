@@ -125,12 +125,11 @@ impl ProviderRegistry {
         env: HashMap<String, String>,
     ) -> ProviderResult<Self> {
         let config_path = config_path.as_ref();
-        let text = std::fs::read_to_string(config_path).map_err(|source| {
-            ProviderError::ConfigIo {
+        let text =
+            std::fs::read_to_string(config_path).map_err(|source| ProviderError::ConfigIo {
                 path: config_path.display().to_string(),
                 source,
-            }
-        })?;
+            })?;
         Self::from_yaml_str(&text, env, config_path.to_path_buf())
     }
 
@@ -148,12 +147,11 @@ impl ProviderRegistry {
         env: HashMap<String, String>,
         config_path: PathBuf,
     ) -> ProviderResult<Self> {
-        let raw: RawConfig = serde_yaml::from_str(yaml_text).map_err(|source| {
-            ProviderError::ConfigYaml {
+        let raw: RawConfig =
+            serde_yaml::from_str(yaml_text).map_err(|source| ProviderError::ConfigYaml {
                 path: config_path.display().to_string(),
                 source,
-            }
-        })?;
+            })?;
         Self::from_raw(raw, env, config_path)
     }
 
@@ -181,7 +179,10 @@ impl ProviderRegistry {
     /// injected environment rather than the process environment so tests can
     /// exercise `AUTOESSAY_CONFIG`.
     fn find_config(env: &HashMap<String, String>) -> ProviderResult<ConfigSource> {
-        if let Some(path) = env.get("AUTOESSAY_CONFIG").filter(|value| !value.is_empty()) {
+        if let Some(path) = env
+            .get("AUTOESSAY_CONFIG")
+            .filter(|value| !value.is_empty())
+        {
             return Ok(ConfigSource::Path(PathBuf::from(path)));
         }
         for candidate in [
@@ -202,7 +203,9 @@ impl ProviderRegistry {
         config_path: PathBuf,
     ) -> ProviderResult<Self> {
         if raw.providers.is_empty() {
-            return Err(ProviderError::ConfigInvalid("missing 'providers' key".into()));
+            return Err(ProviderError::ConfigInvalid(
+                "missing 'providers' key".into(),
+            ));
         }
 
         let mut providers = HashMap::new();

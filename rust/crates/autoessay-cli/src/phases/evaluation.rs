@@ -354,7 +354,11 @@ pub fn parse_eval_response(raw: &str, style: &StyleProfile) -> EvaluationResult 
         overall = "fail".to_string();
     }
     if gate == autoessay_core::HallucinationGate::Lenient
-        && flags.iter().filter(|f| f.severity == Severity::Critical).count() >= 2
+        && flags
+            .iter()
+            .filter(|f| f.severity == Severity::Critical)
+            .count()
+            >= 2
     {
         overall = "fail".to_string();
     }

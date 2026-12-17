@@ -24,10 +24,7 @@ static TEST_DIR_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 fn temp_dir() -> PathBuf {
     let n = TEST_DIR_COUNTER.fetch_add(1, Ordering::SeqCst);
-    let base = std::env::temp_dir().join(format!(
-        "autoessay-cli-test-{}-{n}",
-        std::process::id()
-    ));
+    let base = std::env::temp_dir().join(format!("autoessay-cli-test-{}-{n}", std::process::id()));
     std::fs::create_dir_all(&base).expect("create temp dir");
     base
 }
@@ -152,8 +149,7 @@ async fn orchestrator_end_to_end_produces_expected_files() {
     assert!(srcs[0]["title"].as_str().unwrap_or("").contains("Stanford"));
 
     // Section content includes the heading.
-    let sec =
-        std::fs::read_to_string(dir.join("sections").join("sec_01.md")).expect("read sec");
+    let sec = std::fs::read_to_string(dir.join("sections").join("sec_01.md")).expect("read sec");
     assert!(sec.contains("## The Promise"));
 
     // The assembled essay contains the title and both sections.
@@ -254,7 +250,9 @@ async fn orchestrator_writes_revisions_when_multiple_cycles() {
         },
     };
 
-    let report = run_pipeline(&mock, &config, &style).await.expect("pipeline");
+    let report = run_pipeline(&mock, &config, &style)
+        .await
+        .expect("pipeline");
     assert_eq!(report.sections.len(), 2);
 
     // revisions/ should hold an artifact for the section that needed a cycle.

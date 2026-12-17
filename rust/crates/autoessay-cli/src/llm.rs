@@ -22,8 +22,8 @@ use crate::error::{CliError, CliResult};
 
 // Re-export the provider message/response types so phases and tests only need
 // to reach into one place.
-pub use autoessay_providers::Message as ChatMessage;
 pub use autoessay_providers::LLMResponse as LlmResponse;
+pub use autoessay_providers::Message as ChatMessage;
 
 /// The (provider, model) pair a pipeline role resolves to.
 ///

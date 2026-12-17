@@ -128,9 +128,18 @@ async fn outline_receives_research_notes() {
 #[tokio::test]
 async fn drafting_uses_drafting_role_creative_temp_and_max_tokens() {
     let mock = MockLlm::always("ok");
-    draft_section(&mock, "Title", "Purpose", RESEARCH, &magazine(), None, None, None)
-        .await
-        .expect("draft");
+    draft_section(
+        &mock,
+        "Title",
+        "Purpose",
+        RESEARCH,
+        &magazine(),
+        None,
+        None,
+        None,
+    )
+    .await
+    .expect("draft");
     let req = mock.last_request().expect("request");
     assert_eq!(req.role, "drafting");
     assert!(req.prefer.is_none());
@@ -453,22 +462,21 @@ async fn drafting_continues_when_output_hits_the_token_limit() {
     let out = draft_section(&mock, "T", "P", RESEARCH, &magazine(), None, None, None)
         .await
         .expect("draft");
-    assert_eq!(out, "The first half of the section. The rest of the section.");
+    assert_eq!(
+        out,
+        "The first half of the section. The rest of the section."
+    );
     assert_eq!(mock.call_count(), 2, "truncated output must be continued");
     let requests = mock.requests();
     let continuation = &requests[1];
     assert!(
-        continuation
-            .messages
-            .iter()
-            .any(|m| m.content.contains("Continue exactly where the text stopped")),
+        continuation.messages.iter().any(|m| m
+            .content
+            .contains("Continue exactly where the text stopped")),
         "continuation prompt missing"
     );
     assert!(
-        continuation
-            .messages
-            .iter()
-            .any(|m| m.role == "assistant"),
+        continuation.messages.iter().any(|m| m.role == "assistant"),
         "partial output must be sent back as an assistant message"
     );
 }
@@ -522,16 +530,10 @@ async fn evaluation_requests_structured_output_and_parses_claims() {
 async fn ensemble_evaluation_averages_scores_and_fails_if_either_fails() {
     let fail_json = r#"{"accuracy": 4.0, "coherence": 4.0, "style": 4.0, "source_integrity": 4.0, "overall": "fail", "hallucination_flags": [{"claim": "x", "severity": "major", "note": "unsupported"}], "claims": [], "notes": "Weak."}"#;
     let mock = MockLlm::sequence(vec![EVAL_JSON.to_string(), fail_json.to_string()]);
-    let result = evaluate_section_ensemble(
-        &mock,
-        "Section text.",
-        RESEARCH,
-        &magazine(),
-        None,
-        "judge",
-    )
-    .await
-    .expect("ensemble");
+    let result =
+        evaluate_section_ensemble(&mock, "Section text.", RESEARCH, &magazine(), None, "judge")
+            .await
+            .expect("ensemble");
     assert_eq!(mock.call_count(), 2);
     let requests = mock.requests();
     assert_eq!(requests[0].role, "evaluation");
@@ -567,9 +569,7 @@ fn eval_prompt_includes_mechanical_style_metrics() {
     assert!(prompt.contains("Mechanical Style Metrics"));
     assert!(prompt.contains("Flesch"));
     // research stays at the front for prompt-cache reuse
-    assert!(
-        prompt.find("Research Notes").unwrap() < prompt.find("Section to Evaluate").unwrap()
-    );
+    assert!(prompt.find("Research Notes").unwrap() < prompt.find("Section to Evaluate").unwrap());
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

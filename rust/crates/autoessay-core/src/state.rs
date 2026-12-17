@@ -6,8 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::eval::{ClaimSupport, HallucinationFlag};
 use crate::error::CoreResult;
+use crate::eval::{ClaimSupport, HallucinationFlag};
 use crate::metrics::StyleMetrics;
 
 // ---------------------------------------------------------------------------

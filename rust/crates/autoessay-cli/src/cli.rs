@@ -16,9 +16,7 @@ use crate::llm::LlmClient;
 use crate::orchestrator::{
     evaluate_project_section, revise_project_section, run_pipeline, PipelineConfig,
 };
-use crate::phases::{
-    propose_prompt_improvements, render_panel, run_reader_panel, ReviseConfig,
-};
+use crate::phases::{propose_prompt_improvements, render_panel, run_reader_panel, ReviseConfig};
 use crate::styles::{list_profiles, load_profile};
 
 /// autoessay — autonomous non-fiction essay pipeline.
@@ -281,8 +279,7 @@ async fn cmd_run<C: LlmClient>(args: &RunArgs, llm: &C) -> CliResult<()> {
 
 async fn cmd_evaluate<C: LlmClient>(args: &EvaluateArgs, llm: &C) -> CliResult<()> {
     let style = resolve_style(args.profile.as_deref(), &args.project_dir)?;
-    let result =
-        evaluate_project_section(llm, &args.project_dir, &args.section, &style).await?;
+    let result = evaluate_project_section(llm, &args.project_dir, &args.section, &style).await?;
 
     println!("section:   {}", args.section);
     println!("accuracy:  {:.1}", result.accuracy);

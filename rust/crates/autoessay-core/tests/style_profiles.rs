@@ -1,7 +1,6 @@
 //! Tests: parse all bundled style YAMLs and assert their behaviour fields.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-
 use autoessay_core::style::{
     builtin_styles, load_profile_bytes, CitationVerification, Contractions, FirstPerson,
     HallucinationGate, PassiveVoice, StyleProfile,
@@ -20,7 +19,13 @@ fn all_five_bundled_profiles_parse() {
     names.sort();
     assert_eq!(
         names,
-        vec!["academic", "magazine", "personal-essay", "policy-brief", "technical"]
+        vec![
+            "academic",
+            "magazine",
+            "personal-essay",
+            "policy-brief",
+            "technical"
+        ]
     );
 }
 

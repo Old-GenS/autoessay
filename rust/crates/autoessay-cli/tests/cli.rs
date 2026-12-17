@@ -189,10 +189,8 @@ fn temp_project() -> std::path::PathBuf {
     use std::sync::atomic::{AtomicU64, Ordering};
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let dir = std::env::temp_dir().join(format!(
-        "autoessay-cli-cmdtest-{}-{n}",
-        std::process::id()
-    ));
+    let dir =
+        std::env::temp_dir().join(format!("autoessay-cli-cmdtest-{}-{n}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("create project dir");
     std::fs::write(
         dir.join("essay.md"),
@@ -210,13 +208,8 @@ async fn panel_command_writes_panel_md() {
         "General reader: fine.".to_string(),
         "Editor: fine.".to_string(),
     ]);
-    let cli = Cli::try_parse_from([
-        "autoessay",
-        "panel",
-        "--project-dir",
-        dir.to_str().unwrap(),
-    ])
-    .expect("parse");
+    let cli = Cli::try_parse_from(["autoessay", "panel", "--project-dir", dir.to_str().unwrap()])
+        .expect("parse");
     let code = run_with(&cli, &mock).await;
     assert_eq!(code, 0);
     let panel = std::fs::read_to_string(dir.join("panel.md")).expect("panel.md");
