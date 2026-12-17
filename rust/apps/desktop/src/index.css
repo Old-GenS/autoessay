@@ -1,0 +1,197 @@
+@import "tailwindcss";
+
+/*
+ * The proofing desk: cool grey desk, white sheets, ink text. The editor's
+ * blue pencil marks what is happening and where the pass line is; the red
+ * pencil marks what failed. Essays are set in a book serif; the app's own
+ * words in the system UI face.
+ */
+@theme {
+  --color-desk: #e4e9ee;
+  --color-sheet: #fbfcfd;
+  --color-ink: #19212e;
+  --color-graphite: #586273;
+  --color-rule: #c8d0da;
+  --color-pencil: #1d6a86;
+  --color-pencil-soft: #d5e8ee;
+  --color-mark: #b3332d;
+  --color-mark-soft: #f6dedc;
+  --color-pass: #2d7449;
+  --color-pass-soft: #dcefe3;
+
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-prose: Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--color-desk);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-prose);
+    font-weight: 600;
+    letter-spacing: -0.005em;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-pencil);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+}
+
+@layer components {
+  .sheet {
+    background: var(--color-sheet);
+    border: 1px solid var(--color-rule);
+    border-radius: 6px;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    border-radius: 5px;
+    border: 1px solid var(--color-rule);
+    background: var(--color-sheet);
+    padding: 0.35rem 0.8rem;
+    font-weight: 500;
+    color: var(--color-ink);
+    cursor: pointer;
+  }
+  .btn:hover:not(:disabled) {
+    border-color: var(--color-graphite);
+  }
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .btn-primary {
+    background: var(--color-pencil);
+    border-color: var(--color-pencil);
+    color: white;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: #165a72;
+    border-color: #165a72;
+  }
+  .btn-danger {
+    color: var(--color-mark);
+  }
+  .btn-link {
+    border: 0;
+    background: none;
+    padding: 0;
+    color: var(--color-pencil);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+  .field {
+    width: 100%;
+    border-radius: 5px;
+    border: 1px solid var(--color-rule);
+    background: white;
+    padding: 0.4rem 0.6rem;
+    color: var(--color-ink);
+  }
+  .field:focus {
+    border-color: var(--color-pencil);
+    outline: none;
+    box-shadow: 0 0 0 2px var(--color-pencil-soft);
+  }
+  .label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 0.3rem;
+  }
+  .hint {
+    color: var(--color-graphite);
+    font-size: 12.5px;
+  }
+
+  /* Essay and markdown text. */
+  .prose-essay {
+    font-family: var(--font-prose);
+    font-size: 17px;
+    line-height: 1.65;
+    max-width: 68ch;
+  }
+  .prose-essay h1 {
+    font-size: 2rem;
+    line-height: 1.15;
+    margin: 0 0 1.2rem;
+  }
+  .prose-essay h2 {
+    font-size: 1.3rem;
+    margin: 2rem 0 0.6rem;
+  }
+  .prose-essay h3 {
+    font-size: 1.1rem;
+    margin: 1.4rem 0 0.4rem;
+  }
+  .prose-essay p {
+    margin: 0 0 1em;
+  }
+  .prose-essay ul,
+  .prose-essay ol {
+    margin: 0 0 1em 1.4em;
+    list-style: revert;
+  }
+  .prose-essay blockquote {
+    border-left: 3px solid var(--color-pencil);
+    padding-left: 1em;
+    color: var(--color-graphite);
+  }
+  .prose-essay a {
+    color: var(--color-pencil);
+  }
+  /* The section editor writes in the essay's own face. */
+  .cm-editor .cm-content {
+    font-family: var(--font-prose);
+    font-size: 16px;
+    line-height: 1.6;
+  }
+  .cm-editor .cm-scroller {
+    padding: 0.6rem 1rem;
+  }
+  .cm-editor.cm-focused {
+    outline: none;
+  }
+  .prose-notes {
+    font-size: 15px;
+    max-width: 80ch;
+  }
+}
+
+/* Print to PDF prints only the essay. */
+@media print {
+  body {
+    background: white;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only-essay {
+    border: 0 !important;
+    padding: 0 !important;
+  }
+}
