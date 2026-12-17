@@ -4,27 +4,23 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "autoessay pipeline + CLI: the five pipeline phases (research, outline, drafting, evaluation, revision) and the end-to-end orchestrator."
+description = "autoessay command-line front end: clap commands on top of the autoessay-pipeline engine."
 default-run = "autoessay"
 
-# This crate owns the pipeline phases, the orchestrator, and the CLI. Domain
-# types come from autoessay-core; LLM transport comes from autoessay-providers.
-# Every phase is written against the LlmClient trait (src/llm.rs) so it can be
-# driven offline by a MockLlm in tests and by the real async Provider in the
-# binary.
+# The pipeline itself lives in autoessay-pipeline, which the desktop app also
+# uses. This crate is the clap surface plus re-exports of the engine modules, so
+# `autoessay_cli::orchestrator::run_pipeline` and friends keep working.
 [dependencies]
 autoessay-core = { path = "../autoessay-core" }
 autoessay-providers = { path = "../autoessay-providers" }
+autoessay-pipeline = { path = "../autoessay-pipeline" }
 serde.workspace = true
 serde_json.workspace = true
-serde_yaml.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 clap.workspace = true
 dirs.workspace = true
 dotenvy.workspace = true
-reqwest.workspace = true
-regex = "1"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full"] }

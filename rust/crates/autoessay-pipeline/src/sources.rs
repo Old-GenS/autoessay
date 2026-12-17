@@ -117,14 +117,14 @@ fn parse_source_line(id: &str, rest: &str) -> Source {
 }
 
 /// Serialize a source registry to pretty JSON for sources.json.
-pub fn registry_to_json(registry: &SourcesFile) -> crate::error::CliResult<String> {
+pub fn registry_to_json(registry: &SourcesFile) -> crate::error::PipelineResult<String> {
     registry
         .to_json()
-        .map_err(|e| crate::error::CliError::Project(format!("sources serialize failed: {e}")))
+        .map_err(|e| crate::error::PipelineError::Project(format!("sources serialize failed: {e}")))
 }
 
 /// Parse sources.json back into a registry.
-pub fn registry_from_json(json: &str) -> crate::error::CliResult<SourcesFile> {
+pub fn registry_from_json(json: &str) -> crate::error::PipelineResult<SourcesFile> {
     SourcesFile::from_json(json)
-        .map_err(|e| crate::error::CliError::Project(format!("sources parse failed: {e}")))
+        .map_err(|e| crate::error::PipelineError::Project(format!("sources parse failed: {e}")))
 }

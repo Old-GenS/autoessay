@@ -7,7 +7,7 @@
 
 use crate::docs::{load_anti_slop, load_program_section};
 use crate::domains::StyleProfile;
-use crate::error::CliResult;
+use crate::error::PipelineResult;
 use crate::llm::{ChatMessage, ChatRequest, LlmClient};
 
 /// Heading of the drafting instructions in program.md.
@@ -131,7 +131,7 @@ pub async fn draft_section<C: LlmClient>(
     sources: Option<&[String]>,
     previous_sections: Option<&[String]>,
     brief: Option<SectionBrief>,
-) -> CliResult<String> {
+) -> PipelineResult<String> {
     let system_prompt = build_system_prompt(style);
     let user_prompt = build_user_prompt(
         section_title,

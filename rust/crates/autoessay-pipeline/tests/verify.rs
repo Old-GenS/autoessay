@@ -3,11 +3,11 @@
 
 use std::collections::HashMap;
 
-use autoessay_cli::verify::{
+use autoessay_core::{Source, SourcesFile};
+use autoessay_pipeline::verify::{
     title_similarity, verification_context, verify_sources, MetadataResolver, VerificationOutcome,
     WorkMeta,
 };
-use autoessay_core::{Source, SourcesFile};
 
 /// A resolver with canned DOI and title responses.
 struct FakeResolver {

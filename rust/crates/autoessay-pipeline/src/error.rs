@@ -1,11 +1,11 @@
-//! Error type for the pipeline + CLI crate.
+//! Error type for the autoessay engine.
 //!
 //! There is deliberately no unwrap/expect/panic! outside of tests: the whole
 //! point of the Rust rewrite is to make failure paths explicit values.
 
-/// Errors produced by autoessay-cli.
+/// Errors produced by the autoessay engine.
 #[derive(Debug, thiserror::Error)]
-pub enum CliError {
+pub enum PipelineError {
     /// A style profile name could not be resolved to a YAML document.
     #[error("style profile not found: {0}")]
     ProfileNotFound(String),
@@ -38,29 +38,44 @@ pub enum CliError {
     /// A project directory / state file problem.
     #[error("project error: {0}")]
     Project(String),
+
+    /// No API key is available for any configured provider.
+    #[error("no API key found: {0}")]
+    MissingKey(String),
+
+    /// The run was cancelled by the user. Files written so far are kept.
+    #[error("cancelled")]
+    Cancelled,
 }
 
-impl CliError {
-    /// Convenience constructor for CliError::Parse.
+impl PipelineError {
+    /// Convenience constructor for PipelineError::Parse.
     pub fn parse(msg: impl Into<String>) -> Self {
-        CliError::Parse(msg.into())
+        PipelineError::Parse(msg.into())
     }
 
-    /// Convenience constructor for CliError::ProfileNotFound.
+    /// Convenience constructor for PipelineError::ProfileNotFound.
     pub fn profile_not_found(name: impl Into<String>) -> Self {
-        CliError::ProfileNotFound(name.into())
+        PipelineError::ProfileNotFound(name.into())
     }
 
-    /// Convenience constructor for CliError::InvalidInput.
+    /// Convenience constructor for PipelineError::InvalidInput.
     pub fn invalid_input(msg: impl Into<String>) -> Self {
-        CliError::InvalidInput(msg.into())
+        PipelineError::InvalidInput(msg.into())
     }
 
-    /// Convenience constructor for CliError::Project.
+    /// Convenience constructor for PipelineError::Project.
     pub fn project(msg: impl Into<String>) -> Self {
-        CliError::Project(msg.into())
+        PipelineError::Project(msg.into())
     }
 }
 
 /// Alias used throughout the crate.
-pub type CliResult<T> = Result<T, CliError>;
+pub type PipelineResult<T> = Result<T, PipelineError>;
+
+/// The engine's error type under its old name, from when the pipeline lived in
+/// the CLI crate. Kept so existing code keeps compiling.
+pub type CliError = PipelineError;
+
+/// Result alias under its old name.
+pub type CliResult<T> = PipelineResult<T>;

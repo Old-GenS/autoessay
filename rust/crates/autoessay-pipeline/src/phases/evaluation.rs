@@ -18,7 +18,7 @@ use autoessay_core::{
 };
 
 use crate::docs::load_program_section;
-use crate::error::CliResult;
+use crate::error::PipelineResult;
 use crate::llm::{ChatMessage, ChatRequest, LlmClient};
 
 /// Fallback evaluation instructions if program.md is unavailable.
@@ -111,7 +111,7 @@ pub async fn evaluate_section<C: LlmClient>(
     research_notes: &str,
     style: &StyleProfile,
     exclude_provider: Option<&str>,
-) -> CliResult<EvaluationResult> {
+) -> PipelineResult<EvaluationResult> {
     evaluate_section_for_role(
         llm,
         section_text,
@@ -135,7 +135,7 @@ pub async fn evaluate_section_ensemble<C: LlmClient>(
     style: &StyleProfile,
     exclude_provider: Option<&str>,
     secondary_role: &str,
-) -> CliResult<EvaluationResult> {
+) -> PipelineResult<EvaluationResult> {
     let primary =
         evaluate_section(llm, section_text, research_notes, style, exclude_provider).await?;
     match evaluate_section_for_role(
@@ -160,7 +160,7 @@ async fn evaluate_section_for_role<C: LlmClient>(
     style: &StyleProfile,
     role: &str,
     exclude_provider: Option<&str>,
-) -> CliResult<EvaluationResult> {
+) -> PipelineResult<EvaluationResult> {
     let system_prompt = build_eval_system_prompt(style);
     let user_prompt = build_eval_user_prompt(section_text, research_notes);
 

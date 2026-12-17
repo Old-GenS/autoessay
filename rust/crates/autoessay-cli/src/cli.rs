@@ -10,14 +10,17 @@ use std::path::{Path, PathBuf};
 
 use clap::{Args, Parser, Subcommand};
 
-use crate::domains::StyleProfile;
-use crate::error::{CliError, CliResult};
-use crate::llm::LlmClient;
-use crate::orchestrator::{
+use autoessay_pipeline::domains::StyleProfile;
+use autoessay_pipeline::error::{CliError, CliResult};
+use autoessay_pipeline::llm::LlmClient;
+use autoessay_pipeline::orchestrator::{
     evaluate_project_section, revise_project_section, run_pipeline, PipelineConfig,
 };
-use crate::phases::{propose_prompt_improvements, render_panel, run_reader_panel, ReviseConfig};
-use crate::styles::{list_profiles, load_profile};
+use autoessay_pipeline::phases::{
+    propose_prompt_improvements, render_panel, run_reader_panel, ReviseConfig,
+};
+use autoessay_pipeline::preflight::project_slug;
+use autoessay_pipeline::styles::{list_profiles, load_profile};
 
 /// autoessay — autonomous non-fiction essay pipeline.
 #[derive(Debug, Parser)]
@@ -173,7 +176,7 @@ pub const EXIT_ERROR: i32 = 1;
 
 /// Parse argv and run the requested command against an injected LLM client.
 /// Returns the process exit code.
-pub async fn run_with<C: LlmClient>(cli: &Cli, llm: &C) -> i32 {
+pub async fn run_with<C: LlmClient + Sync>(cli: &Cli, llm: &C) -> i32 {
     match dispatch(cli, llm).await {
         Ok(()) => EXIT_OK,
         Err(e) => {
@@ -183,7 +186,7 @@ pub async fn run_with<C: LlmClient>(cli: &Cli, llm: &C) -> i32 {
     }
 }
 
-async fn dispatch<C: LlmClient>(cli: &Cli, llm: &C) -> CliResult<()> {
+async fn dispatch<C: LlmClient + Sync>(cli: &Cli, llm: &C) -> CliResult<()> {
     match &cli.command {
         Command::Run(args) => cmd_run(args, llm).await,
         Command::Evaluate(args) => cmd_evaluate(args, llm).await,
@@ -194,9 +197,9 @@ async fn dispatch<C: LlmClient>(cli: &Cli, llm: &C) -> CliResult<()> {
     }
 }
 
-async fn cmd_run<C: LlmClient>(args: &RunArgs, llm: &C) -> CliResult<()> {
+async fn cmd_run<C: LlmClient + Sync>(args: &RunArgs, llm: &C) -> CliResult<()> {
     if !(1..=5).contains(&args.audience) {
-        return Err(crate::error::CliError::invalid_input(
+        return Err(CliError::invalid_input(
             "--audience must be between 1 and 5",
         ));
     }
@@ -415,7 +418,7 @@ fn resolve_style(explicit: Option<&str>, project_dir: &Path) -> CliResult<StyleP
     }
     let state_path = project_dir.join("state.json");
     if let Ok(json) = std::fs::read_to_string(&state_path) {
-        if let Ok(state) = crate::domains::ProjectState::from_json(&json) {
+        if let Ok(state) = autoessay_pipeline::domains::ProjectState::from_json(&json) {
             return load_profile(&state.style_profile, None);
         }
     }
@@ -423,20 +426,5 @@ fn resolve_style(explicit: Option<&str>, project_dir: &Path) -> CliResult<StyleP
 }
 
 fn default_project_dir(seed: &str) -> PathBuf {
-    let slug: String = seed
-        .to_lowercase()
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-        .collect::<String>()
-        .split('-')
-        .filter(|s| !s.is_empty())
-        .take(6)
-        .collect::<Vec<_>>()
-        .join("-");
-    let name = if slug.is_empty() {
-        "project".to_string()
-    } else {
-        slug
-    };
-    PathBuf::from("projects").join(name)
+    PathBuf::from("projects").join(project_slug(seed))
 }

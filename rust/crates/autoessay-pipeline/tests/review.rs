@@ -1,11 +1,11 @@
 //! Tests for the out-of-loop review phases (improve / panel).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use autoessay_cli::llm::MockLlm;
-use autoessay_cli::phases::{
+use autoessay_pipeline::llm::MockLlm;
+use autoessay_pipeline::phases::{
     propose_prompt_improvements, render_panel, run_reader_panel, PanelReview,
 };
-use autoessay_cli::styles::load_profile;
+use autoessay_pipeline::styles::load_profile;
 
 fn magazine() -> autoessay_core::StyleProfile {
     load_profile("magazine", None).expect("magazine profile")

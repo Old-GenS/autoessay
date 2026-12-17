@@ -83,6 +83,15 @@ pub struct SectionState {
     /// Evaluator notes for the latest evaluation (used by `autoessay improve`).
     #[serde(default)]
     pub last_notes: String,
+
+    /// True when the text was edited by hand after it was last scored, so the
+    /// scores above describe an older version.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub edited: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 fn default_revision_cycles() -> u32 {
@@ -101,6 +110,7 @@ impl Default for SectionState {
             claims: Vec::new(),
             style_metrics: None,
             last_notes: String::new(),
+            edited: false,
         }
     }
 }
@@ -126,6 +136,21 @@ pub enum Phase {
     Revision,
     /// Everything passed.
     Complete,
+}
+
+/// How a run ended, or that it is still going. Recorded in state.json so the
+/// desktop app's project list can show it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RunStatus {
+    /// The run is in progress (or the process died while it was).
+    Running,
+    /// Every stage finished.
+    Complete,
+    /// The user stopped the run. Files written so far are kept.
+    Cancelled,
+    /// A stage failed. Files written so far are kept.
+    Failed,
 }
 
 /// The complete state.json document.
@@ -162,6 +187,36 @@ pub struct ProjectState {
     /// True when the revision loop stopped because scores had plateaued.
     #[serde(default = "default_plateau")]
     pub plateau_detected: bool,
+
+    // The fields below were added for the desktop app's project list. They are
+    // optional so state.json files written before them still load.
+    /// The seed topic the run started from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<String>,
+
+    /// A short display title (the first line of the seed).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+
+    /// When the run started, in seconds since the Unix epoch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_unix: Option<u64>,
+
+    /// When state.json was last written, in seconds since the Unix epoch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_unix: Option<u64>,
+
+    /// How the run ended, or `running`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<RunStatus>,
+
+    /// The stage that failed, when `status` is `failed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_stage: Option<String>,
+
+    /// The error message, when `status` is `failed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 fn default_plateau() -> bool {
@@ -180,6 +235,13 @@ impl Default for ProjectState {
             overall_score: None,
             word_count: None,
             plateau_detected: false,
+            seed: None,
+            title: None,
+            created_unix: None,
+            updated_unix: None,
+            status: None,
+            failed_stage: None,
+            error: None,
         }
     }
 }

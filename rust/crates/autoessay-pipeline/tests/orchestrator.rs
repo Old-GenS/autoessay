@@ -10,10 +10,10 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use autoessay_cli::llm::MockLlm;
-use autoessay_cli::orchestrator::{run_pipeline, PipelineConfig};
-use autoessay_cli::phases::ReviseConfig;
-use autoessay_cli::styles::load_profile;
+use autoessay_pipeline::llm::MockLlm;
+use autoessay_pipeline::orchestrator::{run_pipeline, PipelineConfig};
+use autoessay_pipeline::phases::ReviseConfig;
+use autoessay_pipeline::styles::load_profile;
 
 /// Process-wide counter for unique temp dirs.
 ///
@@ -297,18 +297,18 @@ async fn orchestrator_errors_on_outline_without_sections() {
 /// A client whose roles all resolve to the same model, for the preflight test.
 struct SameModelRoutingMock;
 
-impl autoessay_cli::llm::LlmClient for SameModelRoutingMock {
+impl autoessay_pipeline::llm::LlmClient for SameModelRoutingMock {
     async fn chat(
         &self,
-        _request: autoessay_cli::llm::ChatRequest,
-    ) -> autoessay_cli::error::CliResult<autoessay_cli::llm::LlmResponse> {
-        Err(autoessay_cli::error::CliError::Llm(
+        _request: autoessay_pipeline::llm::ChatRequest,
+    ) -> autoessay_pipeline::error::CliResult<autoessay_pipeline::llm::LlmResponse> {
+        Err(autoessay_pipeline::error::CliError::Llm(
             "the preflight must fail before any LLM call".to_string(),
         ))
     }
 
-    fn route_for_role(&self, _role: &str) -> Option<autoessay_cli::llm::Route> {
-        Some(autoessay_cli::llm::Route {
+    fn route_for_role(&self, _role: &str) -> Option<autoessay_pipeline::llm::Route> {
+        Some(autoessay_pipeline::llm::Route {
             provider: "openrouter".to_string(),
             model: "same/model".to_string(),
         })

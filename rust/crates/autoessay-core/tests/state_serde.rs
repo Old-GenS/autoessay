@@ -33,10 +33,12 @@ fn project_state_round_trips_with_exact_field_names() {
             claims: vec![],
             style_metrics: None,
             last_notes: String::new(),
+            edited: false,
         }],
         overall_score: None,
         word_count: None,
         plateau_detected: false,
+        ..ProjectState::default()
     };
 
     let json = match state.to_json() {
@@ -187,4 +189,41 @@ fn section_state_defaults_revision_cycles_to_zero() {
     assert!(s.claims.is_empty());
     assert!(s.style_metrics.is_none());
     assert_eq!(s.scores, Scores::default());
+}
+
+#[test]
+fn state_written_before_the_desktop_fields_still_loads() {
+    // A state.json from the CLI before status/seed/timestamps existed.
+    let old = r#"{
+        "phase": "complete",
+        "iteration": 4,
+        "style_profile": "magazine",
+        "audience_level": 3,
+        "target_words": 2500,
+        "sections": [{"id": "sec_01", "title": "One", "status": "complete"}],
+        "overall_score": 8.1,
+        "word_count": 2400,
+        "plateau_detected": false
+    }"#;
+    let state = ProjectState::from_json(old).unwrap();
+    assert_eq!(state.status, None);
+    assert_eq!(state.seed, None);
+    assert!(!state.sections[0].edited);
+}
+
+#[test]
+fn new_fields_round_trip_and_are_omitted_when_unset() {
+    let state = ProjectState {
+        seed: Some("Why bridges sing".to_string()),
+        title: Some("Why bridges sing".to_string()),
+        created_unix: Some(1_700_000_000),
+        updated_unix: Some(1_700_000_100),
+        status: Some(autoessay_core::RunStatus::Cancelled),
+        ..ProjectState::default()
+    };
+    let json = state.to_json().unwrap();
+    assert!(json.contains("\"status\": \"cancelled\""));
+    assert!(!json.contains("failed_stage"), "unset fields are left out");
+    let back = ProjectState::from_json(&json).unwrap();
+    assert_eq!(back, state);
 }

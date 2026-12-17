@@ -15,7 +15,7 @@ pub mod revision;
 // Outline extraction helper used by the orchestrator.
 pub mod outline_parse;
 
-use crate::error::{CliError, CliResult};
+use crate::error::{PipelineError, PipelineResult};
 use crate::llm::{ChatMessage, ChatRequest, LlmClient, LlmResponse};
 
 pub use drafting::{build_system_prompt, build_user_prompt, draft_section, SectionBrief};
@@ -32,8 +32,8 @@ pub use outline_review::{
 pub use research::generate_research;
 pub use review::{propose_prompt_improvements, render_panel, run_reader_panel, PanelReview};
 pub use revision::{
-    generate_revision_brief, mean_score, revise_section, revise_until_pass, score_plateau,
-    ReviseConfig, ReviseOutcome,
+    best_version, generate_revision_brief, mean_score, revise_section, revise_until_pass,
+    revise_until_pass_with, score_plateau, ReviseConfig, ReviseOutcome, ReviseStep,
 };
 
 /// How many additional calls may be made to finish a truncated output.
@@ -52,7 +52,7 @@ const CONTINUE_PROMPT: &str =
 pub async fn chat_with_continuation<C: LlmClient>(
     llm: &C,
     request: ChatRequest,
-) -> CliResult<LlmResponse> {
+) -> PipelineResult<LlmResponse> {
     let mut request = request;
     let mut content = String::new();
     let mut last: Option<LlmResponse> = None;
@@ -78,5 +78,5 @@ pub async fn chat_with_continuation<C: LlmClient>(
         request.messages.push(ChatMessage::user(CONTINUE_PROMPT));
     }
 
-    last.ok_or_else(|| CliError::Llm("continuation loop produced no response".to_string()))
+    last.ok_or_else(|| PipelineError::Llm("continuation loop produced no response".to_string()))
 }

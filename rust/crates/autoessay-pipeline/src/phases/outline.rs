@@ -4,7 +4,7 @@
 
 use crate::docs::load_program_section;
 use crate::domains::StyleProfile;
-use crate::error::CliResult;
+use crate::error::PipelineResult;
 use crate::llm::{ChatMessage, ChatRequest, LlmClient};
 
 /// Fallback outline instructions if program.md is unavailable.
@@ -41,7 +41,7 @@ pub async fn generate_outline<C: LlmClient>(
     llm: &C,
     research_notes: &str,
     style: Option<&StyleProfile>,
-) -> CliResult<String> {
+) -> PipelineResult<String> {
     let mut program = load_program_section("Phase 1b: Outline (gen_outline.py)");
     if program.is_empty() {
         program = DEFAULT_OUTLINE_PROGRAM.to_string();

@@ -8,11 +8,11 @@
 //! Rust port with realistic (and malformed) model outputs to prove it is robust
 //! and never panics.
 
-use autoessay_cli::phases::evaluation::{
+use autoessay_core::{EvaluationResult, Severity, StyleProfile};
+use autoessay_pipeline::phases::evaluation::{
     build_eval_system_prompt, build_eval_user_prompt, extract_json, parse_eval_response,
 };
-use autoessay_cli::styles::load_profile;
-use autoessay_core::{EvaluationResult, Severity, StyleProfile};
+use autoessay_pipeline::styles::load_profile;
 
 fn magazine() -> StyleProfile {
     load_profile("magazine", None).expect("magazine profile should load")

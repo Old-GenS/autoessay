@@ -6,15 +6,15 @@
 //! test_revision.py mock-patching style, but with clean dependency injection:
 //! every phase takes &impl LlmClient, and here we pass a recording MockLlm.
 
-use autoessay_cli::llm::{LlmResponse, MockLlm};
-use autoessay_cli::phases::{
+use autoessay_core::{ClaimStatus, ClaimSupport, EvaluationResult, StyleProfile};
+use autoessay_pipeline::llm::{LlmResponse, MockLlm};
+use autoessay_pipeline::phases::{
     build_eval_user_prompt, build_system_prompt, build_user_prompt, draft_section,
     evaluate_section, evaluate_section_ensemble, generate_outline, generate_research,
     generate_revision_brief, parse_outline_review, review_outline, revise_outline, revise_section,
     revise_until_pass, ReviseConfig, SectionBrief,
 };
-use autoessay_cli::styles::load_profile;
-use autoessay_core::{ClaimStatus, ClaimSupport, EvaluationResult, StyleProfile};
+use autoessay_pipeline::styles::load_profile;
 use autoessay_providers::{ResponseFormat, Usage};
 
 fn magazine() -> StyleProfile {
@@ -383,11 +383,90 @@ async fn revise_until_pass_gives_up_after_max_cycles() {
     let outcome = revise_until_pass(&mock, "Section", RESEARCH, &magazine(), &cfg)
         .await
         .expect("loop");
-    assert_eq!(outcome.history.len(), 2);
+    // Two revision cycles, and the last rewrite is scored too: 3 evaluations.
+    assert_eq!(outcome.history.len(), 3);
     assert!(outcome.history.iter().all(|h| !h.passed()));
-    assert_eq!(outcome.final_section, "Revised v2.");
+    // The rewrites' evaluations here are unparseable and score lower than the
+    // first draft, so the best-scoring version (the original) is kept.
+    assert_eq!(outcome.final_section, "Section");
+    assert_eq!(outcome.versions[2], "Revised v2.");
+    assert!(outcome.final_evaluation.is_some());
+    assert_eq!(outcome.versions.len(), 3);
     assert!(!outcome.passed);
     assert_eq!(outcome.cycles_run, 2);
+}
+
+#[tokio::test]
+async fn revise_until_pass_scores_the_last_rewrite_and_keeps_the_best_version() {
+    // v1 scores 7.0 mean, v2 scores 8.0 (still failing), v3 drops to 6.0.
+    let scored = |mean: f64| {
+        format!(
+            r#"{{"accuracy": {mean}, "coherence": {mean}, "style": {mean}, "source_integrity": {mean}, "overall": "fail", "hallucination_flags": [], "notes": ""}}"#
+        )
+    };
+    let mock = MockLlm::sequence(vec![
+        scored(7.0),
+        "brief 1".to_string(),
+        "Version two.".to_string(),
+        scored(8.0),
+        "brief 2".to_string(),
+        "Version three.".to_string(),
+        scored(6.0),
+    ]);
+    let cfg = ReviseConfig {
+        max_cycles: 2,
+        plateau_patience: 0,
+        ..ReviseConfig::default()
+    };
+    let outcome = revise_until_pass(&mock, "Version one.", RESEARCH, &magazine(), &cfg)
+        .await
+        .expect("loop");
+    assert_eq!(outcome.history.len(), 3, "the final rewrite is scored");
+    assert_eq!(
+        outcome.final_section, "Version two.",
+        "best version is kept"
+    );
+    let kept = outcome.final_evaluation.expect("kept version has scores");
+    assert!((kept.accuracy - 8.0).abs() < 1e-9);
+    assert_eq!(
+        outcome.versions,
+        vec!["Version one.", "Version two.", "Version three."]
+    );
+}
+
+#[tokio::test]
+async fn revise_until_pass_with_reports_each_step() {
+    let mock = MockLlm::sequence(vec![
+        fail_json(),
+        "brief".to_string(),
+        "Revised.".to_string(),
+        pass_json(),
+    ]);
+    let steps = std::sync::Mutex::new(Vec::new());
+    let cfg = ReviseConfig::default();
+    let outcome = autoessay_pipeline::phases::revise_until_pass_with(
+        &mock,
+        "Draft.",
+        RESEARCH,
+        &magazine(),
+        &cfg,
+        &|step| {
+            let label = match step {
+                autoessay_pipeline::phases::ReviseStep::Evaluated { cycle, evaluation } => {
+                    format!("eval{cycle}:{}", evaluation.overall)
+                }
+                autoessay_pipeline::phases::ReviseStep::Revised { cycle } => format!("rev{cycle}"),
+            };
+            steps.lock().unwrap().push(label);
+        },
+    )
+    .await
+    .expect("loop");
+    assert!(outcome.passed);
+    assert_eq!(
+        steps.into_inner().unwrap(),
+        vec!["eval1:fail", "rev1", "eval2:pass"]
+    );
 }
 
 #[tokio::test]

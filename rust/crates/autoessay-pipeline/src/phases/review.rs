@@ -9,7 +9,7 @@
 
 use autoessay_core::StyleProfile;
 
-use crate::error::CliResult;
+use crate::error::PipelineResult;
 use crate::llm::{ChatMessage, ChatRequest, LlmClient};
 
 /// One persona's review.
@@ -26,7 +26,7 @@ pub async fn propose_prompt_improvements<C: LlmClient>(
     llm: &C,
     project_context: &str,
     style: &StyleProfile,
-) -> CliResult<String> {
+) -> PipelineResult<String> {
     let system = format!(
         "You are improving an AI essay-writing pipeline, not the essay itself.\n\
          Given the project state and evaluation findings below, identify recurring \
@@ -60,7 +60,7 @@ pub async fn run_reader_panel<C: LlmClient>(
     llm: &C,
     essay: &str,
     style: &StyleProfile,
-) -> CliResult<Vec<PanelReview>> {
+) -> PipelineResult<Vec<PanelReview>> {
     let personas: [(&str, &str); 3] = [
         (
             "Domain expert",

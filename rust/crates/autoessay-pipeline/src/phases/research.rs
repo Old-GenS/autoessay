@@ -4,7 +4,7 @@
 
 use crate::docs::load_program_section;
 use crate::domains::StyleProfile;
-use crate::error::CliResult;
+use crate::error::PipelineResult;
 use crate::llm::{ChatMessage, ChatRequest, LlmClient};
 
 /// Fallback research instructions if program.md is unavailable.
@@ -43,7 +43,7 @@ pub async fn generate_research<C: LlmClient>(
     topic: &str,
     seed: Option<&str>,
     style: Option<&StyleProfile>,
-) -> CliResult<String> {
+) -> PipelineResult<String> {
     let mut program = load_program_section("Phase 1: Research (gen_research.py)");
     if program.is_empty() {
         program = DEFAULT_RESEARCH_PROGRAM.to_string();

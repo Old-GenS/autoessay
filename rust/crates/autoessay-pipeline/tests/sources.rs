@@ -4,7 +4,7 @@
 
 //! Source-extraction tests (research notes -> sources.json).
 
-use autoessay_cli::sources::{extract_sources, registry_from_json, registry_to_json};
+use autoessay_pipeline::sources::{extract_sources, registry_from_json, registry_to_json};
 
 const RESEARCH: &str = "## Remote Work
 

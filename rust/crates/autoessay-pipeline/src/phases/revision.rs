@@ -9,7 +9,7 @@
 use autoessay_core::{EvaluationResult, Severity, StyleProfile};
 
 use crate::docs::load_program_section;
-use crate::error::CliResult;
+use crate::error::PipelineResult;
 use crate::llm::{ChatMessage, ChatRequest, LlmClient};
 
 use super::drafting::SectionBrief;
@@ -62,7 +62,7 @@ pub async fn generate_revision_brief<C: LlmClient>(
     section_text: &str,
     evaluation: &EvaluationResult,
     _style: &StyleProfile,
-) -> CliResult<String> {
+) -> PipelineResult<String> {
     let mut program = load_program_section("Phase 4: Revision (gen_revision.py)");
     if program.is_empty() {
         program = DEFAULT_REVISION_BRIEF_PROGRAM.to_string();
@@ -133,7 +133,7 @@ pub async fn revise_section<C: LlmClient>(
     research_notes: &str,
     style: &StyleProfile,
     brief: Option<SectionBrief>,
-) -> CliResult<String> {
+) -> PipelineResult<String> {
     let system_prompt = build_revise_system_prompt(style);
 
     let mut user_prompt = format!(
@@ -190,16 +190,36 @@ impl Default for ReviseConfig {
 /// The outcome of a revise-until-pass run.
 #[derive(Debug, Clone)]
 pub struct ReviseOutcome {
-    /// The final section text (best effort if it never passed).
+    /// The final section text: the first version that passed, or else the
+    /// best-scoring version seen (later versions win ties).
     pub final_section: String,
-    /// Full evaluation history, most recent last.
+    /// Full evaluation history, one entry per scored version, oldest first.
     pub history: Vec<EvaluationResult>,
+    /// The evaluation of `final_section`, or `None` when nothing was scored
+    /// (`max_cycles == 0`).
+    pub final_evaluation: Option<EvaluationResult>,
+    /// Every version of the section, oldest first: the input text, then each
+    /// rewrite. `versions[i]` was scored by `history[i]`.
+    pub versions: Vec<String>,
     /// Whether the loop stopped because scores plateaued.
     pub plateau_detected: bool,
     /// Whether the final evaluation passed.
     pub passed: bool,
     /// Number of revision cycles actually performed.
     pub cycles_run: u32,
+}
+
+/// One step of the revise loop, reported to the observer passed to
+/// [`revise_until_pass_with`].
+#[derive(Debug, Clone, Copy)]
+pub enum ReviseStep<'a> {
+    /// Version `cycle` (counting from 1) was scored.
+    Evaluated {
+        cycle: u32,
+        evaluation: &'a EvaluationResult,
+    },
+    /// Revision `cycle` (counting from 1) was written.
+    Revised { cycle: u32 },
 }
 
 /// Run the evaluate -> brief -> revise loop until the section passes, scores
@@ -210,27 +230,61 @@ pub async fn revise_until_pass<C: LlmClient>(
     research_notes: &str,
     style: &StyleProfile,
     config: &ReviseConfig,
-) -> CliResult<ReviseOutcome> {
+) -> PipelineResult<ReviseOutcome> {
+    revise_until_pass_with(llm, section_text, research_notes, style, config, &|_| {}).await
+}
+
+/// [`revise_until_pass`] with an observer that hears about every score and
+/// rewrite as it happens.
+///
+/// The rewrite made in the last allowed cycle is scored too, so the saved
+/// text always carries its own scores. When nothing passes, the best-scoring
+/// version is returned rather than the last one.
+pub async fn revise_until_pass_with<C, F>(
+    llm: &C,
+    section_text: &str,
+    research_notes: &str,
+    style: &StyleProfile,
+    config: &ReviseConfig,
+    on_step: &F,
+) -> PipelineResult<ReviseOutcome>
+where
+    C: LlmClient,
+    F: Fn(ReviseStep<'_>) + Sync,
+{
     let mut current = section_text.to_string();
+    let mut versions: Vec<String> = Vec::new();
     let mut history: Vec<EvaluationResult> = Vec::new();
     let mut cycles_run = 0u32;
     let mut plateau_detected = false;
 
-    for _cycle in 1..=config.max_cycles {
-        let exclude = config.exclude_provider.as_deref();
-        let evaluation = match config.judge_role.as_deref() {
-            Some(judge_role) => {
-                evaluate_section_ensemble(llm, &current, research_notes, style, exclude, judge_role)
-                    .await?
-            }
-            None => evaluate_section(llm, &current, research_notes, style, exclude).await?,
-        };
+    if config.max_cycles == 0 {
+        return Ok(ReviseOutcome {
+            final_section: current.clone(),
+            history,
+            final_evaluation: None,
+            versions: vec![current],
+            plateau_detected,
+            passed: false,
+            cycles_run,
+        });
+    }
+
+    loop {
+        let evaluation = score(llm, &current, research_notes, style, config).await?;
+        versions.push(current.clone());
         history.push(evaluation.clone());
+        on_step(ReviseStep::Evaluated {
+            cycle: history.len() as u32,
+            evaluation: &evaluation,
+        });
 
         if evaluation.passed() {
             return Ok(ReviseOutcome {
                 final_section: current,
                 history,
+                final_evaluation: Some(evaluation),
+                versions,
                 plateau_detected,
                 passed: true,
                 cycles_run,
@@ -240,28 +294,64 @@ pub async fn revise_until_pass<C: LlmClient>(
         // Plateau detection: scores stopped improving.
         if score_plateau(&history, config.plateau_epsilon, config.plateau_patience) {
             plateau_detected = true;
-            return Ok(ReviseOutcome {
-                final_section: current,
-                history,
-                plateau_detected,
-                passed: false,
-                cycles_run,
-            });
+            break;
+        }
+
+        // Out of revision cycles: the version just scored is the last one.
+        if cycles_run >= config.max_cycles {
+            break;
         }
 
         let brief = generate_revision_brief(llm, &current, &evaluation, style).await?;
         current =
             revise_section(llm, &current, &brief, research_notes, style, config.brief).await?;
         cycles_run += 1;
+        on_step(ReviseStep::Revised { cycle: cycles_run });
     }
 
+    let best = best_version(&history);
+    let final_section = versions.get(best).cloned().unwrap_or(current);
+    let final_evaluation = history.get(best).cloned();
     Ok(ReviseOutcome {
-        final_section: current,
+        final_section,
         history,
+        final_evaluation,
+        versions,
         plateau_detected,
         passed: false,
         cycles_run,
     })
+}
+
+/// Score one version, with the second judge when configured.
+async fn score<C: LlmClient>(
+    llm: &C,
+    text: &str,
+    research_notes: &str,
+    style: &StyleProfile,
+    config: &ReviseConfig,
+) -> PipelineResult<EvaluationResult> {
+    let exclude = config.exclude_provider.as_deref();
+    match config.judge_role.as_deref() {
+        Some(judge_role) => {
+            evaluate_section_ensemble(llm, text, research_notes, style, exclude, judge_role).await
+        }
+        None => evaluate_section(llm, text, research_notes, style, exclude).await,
+    }
+}
+
+/// Index of the best-scoring evaluation (highest mean; later entries win ties).
+pub fn best_version(history: &[EvaluationResult]) -> usize {
+    let mut best = 0usize;
+    let mut best_mean = f64::MIN;
+    for (index, eval) in history.iter().enumerate() {
+        let mean = mean_score(eval);
+        if mean >= best_mean {
+            best_mean = mean;
+            best = index;
+        }
+    }
+    best
 }
 
 /// Detect whether the recent evaluations have stopped improving overall.

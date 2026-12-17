@@ -10,7 +10,7 @@
 use autoessay_core::{OutlineReview, StyleProfile};
 
 use crate::docs::load_program_section;
-use crate::error::CliResult;
+use crate::error::PipelineResult;
 use crate::llm::{ChatMessage, ChatRequest, LlmClient};
 
 use super::evaluation::extract_json;
@@ -50,7 +50,7 @@ pub async fn review_outline<C: LlmClient>(
     outline_md: &str,
     research_md: &str,
     style: &StyleProfile,
-) -> CliResult<OutlineReview> {
+) -> PipelineResult<OutlineReview> {
     let request = ChatRequest::for_role(
         "outline_review",
         vec![ChatMessage::user(build_outline_review_user_prompt(
@@ -88,7 +88,7 @@ pub async fn revise_outline<C: LlmClient>(
     review: &OutlineReview,
     research_md: &str,
     style: &StyleProfile,
-) -> CliResult<String> {
+) -> PipelineResult<String> {
     let mut program = load_program_section("Phase 1b: Outline (gen_outline.py)");
     if program.is_empty() {
         program = String::from(

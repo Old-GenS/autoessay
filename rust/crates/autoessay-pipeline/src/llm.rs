@@ -18,7 +18,7 @@ use std::sync::Mutex;
 
 use autoessay_providers::{LLMResponse, Message, ResponseFormat, Usage};
 
-use crate::error::{CliError, CliResult};
+use crate::error::{PipelineError, PipelineResult};
 
 // Re-export the provider message/response types so phases and tests only need
 // to reach into one place.
@@ -29,7 +29,7 @@ pub use autoessay_providers::Message as ChatMessage;
 ///
 /// Used for the anti-self-review check: `drafting` and `evaluation` must not
 /// resolve to the same model, or the evaluator would grade its own writing.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Route {
     /// Provider name from providers.yaml, e.g. "openrouter".
     pub provider: String,
@@ -42,7 +42,7 @@ pub struct Route {
 /// Cached tokens are the subset of prompt tokens served from the provider's
 /// prompt cache; they are the cheapest way to run a long pipeline, so the CLI
 /// reports them alongside totals.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct UsageTotals {
     /// Total prompt/input tokens.
     pub prompt_tokens: u64,
@@ -166,7 +166,7 @@ pub trait LlmClient {
     fn chat(
         &self,
         request: ChatRequest,
-    ) -> impl std::future::Future<Output = CliResult<LLMResponse>> + Send;
+    ) -> impl std::future::Future<Output = PipelineResult<LLMResponse>> + Send;
 
     /// Resolve the (provider, model) pair a pipeline role would use, when the
     /// client can report it.
@@ -184,6 +184,13 @@ pub trait LlmClient {
 
     /// Reset the usage counter (called before a pipeline run in tests/CLI).
     fn reset_usage(&self) {}
+
+    /// When the client cannot make any call because no API key is configured,
+    /// a sentence saying what is missing. Checked before a run creates its
+    /// project folder. Mocks return `None`.
+    fn missing_credentials(&self) -> Option<String> {
+        None
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -270,9 +277,9 @@ impl MockLlm {
 }
 
 impl LlmClient for MockLlm {
-    async fn chat(&self, request: ChatRequest) -> CliResult<LLMResponse> {
+    async fn chat(&self, request: ChatRequest) -> PipelineResult<LLMResponse> {
         if let Some(msg) = &self.fail_with {
-            return Err(CliError::Llm(msg.clone()));
+            return Err(PipelineError::Llm(msg.clone()));
         }
         let index = match self.recorded.lock() {
             Ok(mut guard) => {
@@ -288,7 +295,7 @@ impl LlmClient for MockLlm {
             }
         };
         if self.responses.is_empty() {
-            return Err(CliError::Llm(
+            return Err(PipelineError::Llm(
                 "MockLlm has no canned responses configured".to_string(),
             ));
         }
@@ -339,13 +346,24 @@ impl ProviderLlm {
     }
 
     /// Build from the default registry loaded from environment + config.
-    pub fn from_env() -> CliResult<Self> {
+    pub fn from_env() -> PipelineResult<Self> {
         let registry = autoessay_providers::ProviderRegistry::load()
-            .map_err(|e| CliError::Llm(format!("failed to load provider config: {e}")))?;
+            .map_err(|e| PipelineError::Llm(format!("failed to load provider config: {e}")))?;
         Ok(ProviderLlm {
             provider: autoessay_providers::Provider::new(registry),
             usage: Mutex::new(UsageTotals::default()),
         })
+    }
+
+    /// Build from an already-loaded registry (the desktop app injects the key
+    /// through `ProviderRegistry::load_with_env`).
+    pub fn from_registry(registry: autoessay_providers::ProviderRegistry) -> Self {
+        ProviderLlm::new(autoessay_providers::Provider::new(registry))
+    }
+
+    /// The provider registry this client routes through.
+    pub fn registry(&self) -> &autoessay_providers::ProviderRegistry {
+        self.provider.registry()
     }
 
     fn record_usage(&self, usage: &Usage) {
@@ -357,7 +375,7 @@ impl ProviderLlm {
 }
 
 impl LlmClient for ProviderLlm {
-    async fn chat(&self, request: ChatRequest) -> CliResult<LLMResponse> {
+    async fn chat(&self, request: ChatRequest) -> PipelineResult<LLMResponse> {
         let response = self
             .provider
             .chat_for_role_with_format(
@@ -371,7 +389,7 @@ impl LlmClient for ProviderLlm {
                 request.response_format.as_ref(),
             )
             .await
-            .map_err(|e| CliError::Llm(e.to_string()))?;
+            .map_err(|e| PipelineError::Llm(e.to_string()))?;
         self.record_usage(&response.usage);
         Ok(response)
     }
@@ -401,4 +419,26 @@ impl LlmClient for ProviderLlm {
             Err(poisoned) => *poisoned.into_inner() = UsageTotals::default(),
         }
     }
+
+    fn missing_credentials(&self) -> Option<String> {
+        missing_key_message(self.provider.registry())
+    }
+}
+
+/// `Some(explanation)` when no configured provider has its API key set.
+pub fn missing_key_message(registry: &autoessay_providers::ProviderRegistry) -> Option<String> {
+    if !registry.available().is_empty() {
+        return None;
+    }
+    let mut keys: Vec<String> = registry
+        .providers
+        .values()
+        .map(|cfg| cfg.env_key.clone())
+        .collect();
+    keys.sort();
+    keys.dedup();
+    Some(format!(
+        "set {} in the environment or a .env file (or save a key in the desktop app)",
+        keys.join(" or ")
+    ))
 }

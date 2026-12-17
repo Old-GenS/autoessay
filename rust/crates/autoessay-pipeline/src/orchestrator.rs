@@ -22,16 +22,18 @@
 use std::path::{Path, PathBuf};
 
 use autoessay_core::{
-    EvaluationResult, OutlineReview, Phase, ProjectState, Scores, SectionState, SectionStatus,
-    SourcesFile, StyleMetrics, StyleProfile,
+    EvaluationResult, OutlineReview, Phase, ProjectState, RunStatus, Scores, SectionState,
+    SectionStatus, SourcesFile, StyleMetrics, StyleProfile,
 };
+use serde::Serialize;
 
-use crate::error::{CliError, CliResult};
+use crate::error::{PipelineError, PipelineResult};
+use crate::events::{ObservedLlm, PipelineEvent, RunContext, RunSummary, Stage};
 use crate::llm::{LlmClient, UsageTotals};
 use crate::phases::{
     draft_section, evaluate_section, generate_outline, generate_research, generate_revision_brief,
-    mean_score, parse_outline, review_outline, revise_outline, revise_section, revise_until_pass,
-    ReviseConfig, SectionBrief,
+    mean_score, parse_outline, review_outline, revise_outline, revise_section,
+    revise_until_pass_with, ReviseConfig, ReviseStep, SectionBrief,
 };
 use crate::sources::extract_sources;
 use crate::verify::{verification_context, verify_sources, CrossrefResolver, VerificationSummary};
@@ -64,7 +66,7 @@ pub struct PipelineConfig {
 }
 
 /// A summary of a completed (or partially completed) run.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub struct PipelineReport {
     pub project_dir: PathBuf,
     pub research_md: String,
@@ -87,12 +89,16 @@ pub struct PipelineReport {
 }
 
 /// Per-section outcome.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub struct SectionReport {
     pub id: String,
     pub title: String,
     pub final_text: String,
+    /// Every evaluation made, oldest first.
     pub evaluations: Vec<EvaluationResult>,
+    /// The evaluation of `final_text` (not always the last one: when nothing
+    /// passed, the best-scoring version is kept).
+    pub final_evaluation: Option<EvaluationResult>,
     pub style_metrics: StyleMetrics,
     pub cycles: u32,
     pub passed: bool,
@@ -100,18 +106,47 @@ pub struct SectionReport {
 }
 
 /// Run the full pipeline against an injected LLM client.
-pub async fn run_pipeline<C: LlmClient>(
+///
+/// Progress lines are printed when `config.verbose` is set. Use
+/// [`run_pipeline_with`] to receive typed events or to cancel the run.
+pub async fn run_pipeline<C: LlmClient + Sync>(
     llm: &C,
     config: &PipelineConfig,
     style: &StyleProfile,
-) -> CliResult<PipelineReport> {
+) -> PipelineResult<PipelineReport> {
+    let ctx = if config.verbose {
+        RunContext::stdout()
+    } else {
+        RunContext::silent()
+    };
+    run_pipeline_with(llm, config, style, &ctx).await
+}
+
+/// Run the full pipeline, reporting progress to `ctx.sink` and stopping when
+/// `ctx.cancel` is cancelled.
+///
+/// Nothing is written to disk until the key and model checks pass. Once the
+/// project folder exists, a failure or a cancel keeps every file written so
+/// far and records the outcome in state.json (`status`).
+pub async fn run_pipeline_with<C: LlmClient + Sync>(
+    llm: &C,
+    config: &PipelineConfig,
+    style: &StyleProfile,
+    ctx: &RunContext,
+) -> PipelineResult<PipelineReport> {
+    // Checks that need no disk: fail before the project folder exists.
+    if let Some(missing) = llm.missing_credentials() {
+        return Err(PipelineError::MissingKey(missing));
+    }
     ensure_distinct_models(llm, config.double_judge)?;
+    ctx.check()?;
 
     let dir = &config.project_dir;
     std::fs::create_dir_all(dir)?;
     std::fs::create_dir_all(dir.join("sections"))?;
     std::fs::create_dir_all(dir.join("revisions"))?;
 
+    let now = unix_now();
     let mut state = ProjectState {
         phase: Phase::Research,
         iteration: 0,
@@ -122,26 +157,87 @@ pub async fn run_pipeline<C: LlmClient>(
         overall_score: None,
         word_count: None,
         plateau_detected: false,
+        seed: Some(config.seed.clone()),
+        title: Some(title_from_seed(&config.seed)),
+        created_unix: Some(now),
+        updated_unix: Some(now),
+        status: Some(RunStatus::Running),
+        failed_stage: None,
+        error: None,
     };
+    write_state(&mut state, dir)?;
+    ctx.emit(PipelineEvent::RunStarted {
+        project_dir: dir.display().to_string(),
+        profile: config.profile_name.clone(),
+        target_words: config.target_words,
+    });
+
+    let observed = ObservedLlm::new(llm, ctx);
+    let mut stage = Stage::Seed;
+    let result = run_stages(&observed, config, style, ctx, &mut state, &mut stage).await;
+    match result {
+        Ok(report) => Ok(report),
+        Err(error) => {
+            match &error {
+                PipelineError::Cancelled => {
+                    state.status = Some(RunStatus::Cancelled);
+                    ctx.emit(PipelineEvent::Cancelled { stage: Some(stage) });
+                }
+                other => {
+                    state.status = Some(RunStatus::Failed);
+                    state.failed_stage = Some(stage_name(stage));
+                    state.error = Some(other.to_string());
+                    ctx.emit(PipelineEvent::Failed {
+                        stage: Some(stage),
+                        message: other.to_string(),
+                    });
+                }
+            }
+            // Best effort: the original error matters more than this write.
+            let _ = write_state(&mut state, dir);
+            Err(error)
+        }
+    }
+}
+
+/// The stages after the project folder exists. `stage` tracks where we are
+/// so a failure can be reported against it.
+async fn run_stages<C: LlmClient + Sync>(
+    llm: &C,
+    config: &PipelineConfig,
+    style: &StyleProfile,
+    ctx: &RunContext,
+    state: &mut ProjectState,
+    stage: &mut Stage,
+) -> PipelineResult<PipelineReport> {
+    let dir = &config.project_dir;
 
     // ---- Phase 0: seed ----
     let seed_md = build_seed_md(config, style);
     write_file(&dir.join("seed.md"), &seed_md)?;
 
     // ---- Phase 1: research ----
-    progress(config, "Phase 1: Research");
+    enter(ctx, stage, Stage::Research)?;
     let research_md =
         generate_research(llm, &config.seed, config.notes.as_deref(), Some(style)).await?;
     write_file(&dir.join("research.md"), &research_md)?;
     let mut sources = extract_sources(&research_md);
+    finish(ctx, *stage);
 
     // ---- Phase 1a: verify sources ----
     let mut verification = VerificationSummary::default();
     if config.verify_sources && !sources.sources.is_empty() {
-        progress(config, "Phase 1a: Verifying sources (Crossref)");
+        enter(ctx, stage, Stage::VerifySources)?;
         let resolver = CrossrefResolver::new();
-        verification = verify_sources(&mut sources, &resolver).await;
-        progress(config, &verification.summary_line());
+        verification = ctx
+            .race(async { Ok(verify_sources(&mut sources, &resolver).await) })
+            .await?;
+        ctx.emit(PipelineEvent::SourcesVerified {
+            total: verification.total as u32,
+            verified: verification.verified as u32,
+            summary: verification.summary_line(),
+        });
+        finish(ctx, *stage);
     }
     write_file(
         &dir.join("sources.json"),
@@ -154,67 +250,70 @@ pub async fn run_pipeline<C: LlmClient>(
 
     state.phase = Phase::Research;
     state.iteration += 1;
-    write_state(&state, dir)?;
+    write_state(state, dir)?;
 
     // ---- Phase 1b: outline ----
-    progress(config, "Phase 1b: Outline");
+    enter(ctx, stage, Stage::Outline)?;
     let mut outline_md = generate_outline(llm, &research_context, Some(style)).await?;
     write_file(&dir.join("outline.md"), &outline_md)?;
     let mut parsed = parse_outline(&outline_md);
     if parsed.sections.is_empty() {
-        return Err(CliError::project(
+        return Err(PipelineError::project(
             "outline contained no numbered sections under 'Argument Structure'; cannot draft",
         ));
     }
+    finish(ctx, *stage);
 
     // ---- Phase 1c: outline review gate ----
     let mut outline_review: Option<OutlineReview> = None;
     if config.review_outline {
-        progress(config, "Phase 1c: Outline review");
+        enter(ctx, stage, Stage::OutlineReview)?;
         match review_outline(llm, &outline_md, &research_context, style).await {
             Ok(review) => {
                 if !review.passed() {
-                    progress(
-                        config,
-                        &format!("Outline needs work: {}", review.issue_summary()),
-                    );
+                    ctx.info(format!("Outline needs work: {}", review.issue_summary()));
                     match revise_outline(llm, &outline_md, &review, &research_context, style).await
                     {
                         Ok(revised) => {
                             let reparsed = parse_outline(&revised);
                             if reparsed.sections.is_empty() {
-                                progress(
-                                    config,
+                                ctx.warn(
                                     "revised outline had no section map; keeping the original",
                                 );
                             } else {
                                 outline_md = revised;
                                 parsed = reparsed;
                                 write_file(&dir.join("outline.md"), &outline_md)?;
-                                progress(config, "Outline regenerated");
+                                ctx.info("Outline regenerated");
                             }
                         }
-                        Err(error) => progress(
-                            config,
-                            &format!("outline revision failed ({error}); keeping the original"),
-                        ),
+                        Err(PipelineError::Cancelled) => return Err(PipelineError::Cancelled),
+                        Err(error) => ctx.warn(format!(
+                            "outline revision failed ({error}); keeping the original"
+                        )),
                     }
                 } else {
-                    progress(config, "Outline passed review");
+                    ctx.info("Outline passed review");
                 }
                 write_file(
                     &dir.join("outline-review.json"),
-                    &serde_json::to_string_pretty(&review)
-                        .map_err(|e| CliError::Project(format!("serialize outline review: {e}")))?,
+                    &serde_json::to_string_pretty(&review).map_err(|e| {
+                        PipelineError::Project(format!("serialize outline review: {e}"))
+                    })?,
                 )?;
                 outline_review = Some(review);
             }
-            Err(error) => progress(
-                config,
-                &format!("outline review failed ({error}); continuing without the gate"),
-            ),
+            Err(PipelineError::Cancelled) => return Err(PipelineError::Cancelled),
+            Err(error) => ctx.warn(format!(
+                "outline review failed ({error}); continuing without the gate"
+            )),
         }
+        finish(ctx, *stage);
     }
+    ctx.emit(PipelineEvent::OutlineReady {
+        sections: parsed.sections.iter().map(|s| s.title.clone()).collect(),
+        review_passed: outline_review.as_ref().map(OutlineReview::passed),
+    });
 
     state.sections = parsed
         .sections
@@ -224,19 +323,15 @@ pub async fn run_pipeline<C: LlmClient>(
             id: section_id(i + 1),
             title: s.title.clone(),
             status: SectionStatus::Pending,
-            scores: Scores::default(),
-            revision_cycles: 0,
-            hallucination_flags: Vec::new(),
-            claims: Vec::new(),
-            style_metrics: None,
-            last_notes: String::new(),
+            ..SectionState::default()
         })
         .collect();
     state.phase = Phase::Outline;
     state.iteration += 1;
-    write_state(&state, dir)?;
+    write_state(state, dir)?;
 
     // ---- Phases 2-4: per-section draft -> evaluate -> revise ----
+    enter(ctx, stage, Stage::Sections)?;
     let mut reports: Vec<SectionReport> = Vec::new();
     let mut previous: Vec<String> = Vec::new();
     let mut plateau_any = false;
@@ -244,11 +339,14 @@ pub async fn run_pipeline<C: LlmClient>(
     let section_brief = section_brief(config.target_words, config.audience_level, section_count);
 
     for (idx, section) in parsed.sections.iter().enumerate() {
+        ctx.check()?;
         let id = section_id(idx + 1);
-        progress(
-            config,
-            &format!("Phase 2-4: Section {id} — {}", section.title),
-        );
+        ctx.emit(PipelineEvent::SectionStarted {
+            id: id.clone(),
+            title: section.title.clone(),
+            index: (idx + 1) as u32,
+            total: parsed.sections.len() as u32,
+        });
 
         let draft = draft_section(
             llm,
@@ -270,6 +368,11 @@ pub async fn run_pipeline<C: LlmClient>(
         // paid-for draft is still on disk and the run can be inspected.
         let draft_body = format!("## {}\n\n{}", section.title, draft);
         write_file(&dir.join("sections").join(format!("{id}.md")), &draft_body)?;
+        if let Some(entry) = state.section_mut(&id) {
+            entry.status = SectionStatus::Drafted;
+        }
+        write_state(state, dir)?;
+        ctx.emit(PipelineEvent::Drafted { id: id.clone() });
 
         let mut revise_config = config.revise.clone();
         revise_config.brief = section_brief;
@@ -277,38 +380,63 @@ pub async fn run_pipeline<C: LlmClient>(
             revise_config.judge_role = Some("judge".to_string());
         }
 
-        let outcome =
-            revise_until_pass(llm, &draft, &research_context, style, &revise_config).await?;
+        let on_step = |step: ReviseStep<'_>| match step {
+            ReviseStep::Evaluated { cycle, evaluation } => {
+                ctx.emit(PipelineEvent::Evaluated {
+                    id: id.clone(),
+                    cycle,
+                    scores: scores_of(evaluation),
+                    passed: evaluation.passed(),
+                    flags: evaluation.hallucination_flags.len() as u32,
+                });
+            }
+            ReviseStep::Revised { cycle } => {
+                ctx.emit(PipelineEvent::Revised {
+                    id: id.clone(),
+                    cycle,
+                });
+            }
+        };
+        let outcome = revise_until_pass_with(
+            llm,
+            &draft,
+            &research_context,
+            style,
+            &revise_config,
+            &on_step,
+        )
+        .await?;
 
         // Write the final section file (title heading + body).
         let body = format!("## {}\n\n{}", section.title, outcome.final_section);
         write_file(&dir.join("sections").join(format!("{id}.md")), &body)?;
 
-        // Write revision artifacts when there was more than one cycle.
-        if outcome.history.len() > 1 {
-            let rev_path = dir
-                .join("revisions")
-                .join(format!("{id}-v{}.md", outcome.history.len()));
-            write_file(&rev_path, &body)?;
+        // Archive every version when there was more than one, so each rewrite
+        // can be compared later: revisions/sec_01-v1.md is the first draft.
+        if outcome.versions.len() > 1 {
+            for (n, version) in outcome.versions.iter().enumerate() {
+                let rev_path = dir.join("revisions").join(format!("{id}-v{}.md", n + 1));
+                write_file(&rev_path, &format!("## {}\n\n{}", section.title, version))?;
+            }
         }
 
         let metrics = StyleMetrics::measure(&outcome.final_section);
+        let final_scores = outcome
+            .final_evaluation
+            .as_ref()
+            .map(scores_of)
+            .unwrap_or_default();
 
         // Update state for this section.
-        if let Some(entry) = state.sections.iter_mut().find(|s| s.id == id) {
+        if let Some(entry) = state.section_mut(&id) {
             entry.status = if outcome.passed {
                 SectionStatus::Complete
             } else {
                 SectionStatus::Drafted
             };
             entry.revision_cycles = outcome.cycles_run;
-            if let Some(last) = outcome.history.last() {
-                entry.scores = Scores {
-                    accuracy: last.accuracy,
-                    coherence: last.coherence,
-                    style: last.style,
-                    source_integrity: last.source_integrity,
-                };
+            if let Some(last) = &outcome.final_evaluation {
+                entry.scores = scores_of(last);
                 entry.hallucination_flags = last.hallucination_flags.clone();
                 entry.claims = last.claims.clone();
                 entry.last_notes = last.notes.clone();
@@ -320,12 +448,21 @@ pub async fn run_pipeline<C: LlmClient>(
             plateau_any = true;
         }
 
+        ctx.emit(PipelineEvent::SectionDone {
+            id: id.clone(),
+            passed: outcome.passed,
+            plateau: outcome.plateau_detected,
+            cycles: outcome.cycles_run,
+            scores: final_scores,
+        });
+
         previous.push(body.clone());
         reports.push(SectionReport {
             id,
             title: section.title.clone(),
             final_text: body,
             evaluations: outcome.history,
+            final_evaluation: outcome.final_evaluation,
             style_metrics: metrics,
             cycles: outcome.cycles_run,
             passed: outcome.passed,
@@ -334,10 +471,12 @@ pub async fn run_pipeline<C: LlmClient>(
 
         state.phase = Phase::Drafting;
         state.iteration += 1;
-        write_state(&state, dir)?;
+        write_state(state, dir)?;
     }
+    finish(ctx, *stage);
 
     // ---- Assemble the finished document ----
+    enter(ctx, stage, Stage::Assemble)?;
     let essay_md = assemble_essay(config, &reports);
     write_file(&dir.join("essay.md"), &essay_md)?;
     let essay_metrics = StyleMetrics::measure(&essay_md);
@@ -348,23 +487,33 @@ pub async fn run_pipeline<C: LlmClient>(
     state.word_count = Some(word_count);
     let means: Vec<f64> = reports
         .iter()
-        .filter_map(|r| r.evaluations.last().map(mean_score))
+        .filter_map(|r| r.final_evaluation.as_ref().map(mean_score))
         .collect();
     if !means.is_empty() {
         state.overall_score = Some(means.iter().sum::<f64>() / means.len() as f64);
     }
     state.phase = Phase::Complete;
+    state.status = Some(RunStatus::Complete);
     state.iteration = reports.iter().map(|r| r.cycles).sum();
-    write_state(&state, dir)?;
+    write_state(state, dir)?;
+    finish(ctx, *stage);
 
-    progress(
-        config,
-        &format!(
-            "Pipeline complete: {word_count} words (target {}), {}",
-            config.target_words,
-            essay_metrics.summary()
-        ),
-    );
+    let usage = llm.usage_totals();
+    ctx.emit(PipelineEvent::Finished {
+        summary: RunSummary {
+            project_dir: dir.display().to_string(),
+            word_count,
+            target_words: config.target_words,
+            overall_score: state.overall_score,
+            sections: reports.len() as u32,
+            sections_passed: reports.iter().filter(|r| r.passed).count() as u32,
+            plateau_detected: plateau_any,
+            style_summary: essay_metrics.summary(),
+            prompt_tokens: usage.prompt_tokens,
+            completion_tokens: usage.completion_tokens,
+            calls: usage.calls,
+        },
+    });
 
     Ok(PipelineReport {
         project_dir: dir.clone(),
@@ -376,11 +525,65 @@ pub async fn run_pipeline<C: LlmClient>(
         style_metrics: essay_metrics,
         word_count,
         verification,
-        usage: llm.usage_totals(),
-        state,
+        usage,
+        state: state.clone(),
         sources,
         plateau_detected: plateau_any,
     })
+}
+
+/// Mark a stage as started, after checking for a cancel.
+fn enter(ctx: &RunContext, current: &mut Stage, next: Stage) -> PipelineResult<()> {
+    ctx.check()?;
+    *current = next;
+    ctx.emit(PipelineEvent::StageStarted { stage: next });
+    Ok(())
+}
+
+fn finish(ctx: &RunContext, stage: Stage) {
+    ctx.emit(PipelineEvent::StageFinished { stage });
+}
+
+fn stage_name(stage: Stage) -> String {
+    serde_json::to_value(stage)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_else(|| format!("{stage:?}"))
+}
+
+/// The four scores of an evaluation.
+pub fn scores_of(eval: &EvaluationResult) -> Scores {
+    Scores {
+        accuracy: eval.accuracy,
+        coherence: eval.coherence,
+        style: eval.style,
+        source_integrity: eval.source_integrity,
+    }
+}
+
+/// A short display title: the seed's first line, cut at about 80 characters.
+pub fn title_from_seed(seed: &str) -> String {
+    let first = seed
+        .lines()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("")
+        .trim();
+    if first.chars().count() <= 80 {
+        return first.to_string();
+    }
+    let cut: String = first.chars().take(80).collect();
+    match cut.rfind(' ') {
+        Some(space) if space > 40 => format!("{}…", &cut[..space]),
+        _ => format!("{cut}…"),
+    }
+}
+
+/// Seconds since the Unix epoch (0 if the clock is before 1970).
+pub fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// Evaluate a single already-drafted section in an existing project (the
@@ -390,7 +593,7 @@ pub async fn evaluate_project_section<C: LlmClient>(
     project_dir: &Path,
     section_id: &str,
     style: &StyleProfile,
-) -> CliResult<EvaluationResult> {
+) -> PipelineResult<EvaluationResult> {
     let research = research_context_from_project(project_dir)?;
     let section_body = read_file(
         &project_dir
@@ -409,7 +612,7 @@ pub async fn revise_project_section<C: LlmClient>(
     section_id: &str,
     feedback: &str,
     style: &StyleProfile,
-) -> CliResult<SectionReport> {
+) -> PipelineResult<SectionReport> {
     let research = research_context_from_project(project_dir)?;
     let section_path = project_dir
         .join("sections")
@@ -432,10 +635,13 @@ pub async fn revise_project_section<C: LlmClient>(
         .join("revisions")
         .join(format!("{section_id}-pre-revise.md"));
     write_file(&archive, &section_body)?;
+    // Also keep it on the numbered timeline (revisions/<id>-vN.md).
+    crate::project::archive_current(project_dir, section_id)?;
 
     let revised = revise_section(llm, &section_text, &brief, &research, style, None).await?;
     let body = format!("## {title}\n\n{revised}");
     write_file(&section_path, &body)?;
+    crate::project::archive_current(project_dir, section_id)?;
     let metrics = StyleMetrics::measure(&revised);
 
     // Refresh state.json for this section.
@@ -456,8 +662,10 @@ pub async fn revise_project_section<C: LlmClient>(
                     entry.claims = evaluation.claims.clone();
                     entry.last_notes = evaluation.notes.clone();
                     entry.style_metrics = Some(metrics.clone());
+                    // The scores above describe the text before this rewrite.
+                    entry.edited = true;
                 }
-                write_state(&state, project_dir)?;
+                write_state(&mut state, project_dir)?;
             }
         }
     }
@@ -467,6 +675,8 @@ pub async fn revise_project_section<C: LlmClient>(
         title,
         final_text: body,
         evaluations: vec![evaluation],
+        // The evaluation above scored the text before the rewrite.
+        final_evaluation: None,
         style_metrics: metrics,
         cycles: 1,
         passed: false,
@@ -483,12 +693,12 @@ pub async fn revise_project_section<C: LlmClient>(
 /// This is the production form of the anti-self-review rule: with a single
 /// provider (OpenRouter), the roles must still land on different models. Mocks
 /// that cannot report routes (offline tests) skip the check.
-fn ensure_distinct_models<C: LlmClient>(llm: &C, double_judge: bool) -> CliResult<()> {
+fn ensure_distinct_models<C: LlmClient>(llm: &C, double_judge: bool) -> PipelineResult<()> {
     let drafting = llm.route_for_role("drafting");
     let evaluation = llm.route_for_role("evaluation");
     match (&drafting, &evaluation) {
         (Some(drafting), Some(evaluation)) if drafting == evaluation => {
-            return Err(CliError::invalid_input(format!(
+            return Err(PipelineError::invalid_input(format!(
                 "anti-self-review check failed: drafting and evaluation both resolve to '{}' via '{}'. \
                  Set a different tier/model for the evaluation role in providers.yaml.",
                 drafting.model, drafting.provider
@@ -501,14 +711,14 @@ fn ensure_distinct_models<C: LlmClient>(llm: &C, double_judge: bool) -> CliResul
         // With no keys at all every route is None; skip this check so the later
         // "no available providers" error is the one the user sees.
         let judge = llm.route_for_role("judge").ok_or_else(|| {
-            CliError::invalid_input(
+            PipelineError::invalid_input(
                 "--double-judge requires a `judge` role/model in providers.yaml",
             )
         })?;
         for (role, route) in [("drafting", &drafting), ("evaluation", &evaluation)] {
             if let Some(route) = route {
                 if route == &judge {
-                    return Err(CliError::invalid_input(format!(
+                    return Err(PipelineError::invalid_input(format!(
                         "judge model '{}' must differ from the {role} model '{}'",
                         judge.model, route.model
                     )));
@@ -531,7 +741,7 @@ fn with_verification(research_md: &str, sources: &SourcesFile) -> String {
 }
 
 /// Read research notes and, when present, the verification block from sources.json.
-fn research_context_from_project(project_dir: &Path) -> CliResult<String> {
+fn research_context_from_project(project_dir: &Path) -> PipelineResult<String> {
     let research = read_file(&project_dir.join("research.md"))?;
     let sources_path = project_dir.join("sources.json");
     if !sources_path.exists() {
@@ -539,7 +749,7 @@ fn research_context_from_project(project_dir: &Path) -> CliResult<String> {
     }
     let json = read_file(&sources_path)?;
     let sources = SourcesFile::from_json(&json)
-        .map_err(|e| CliError::Project(format!("failed to parse sources.json: {e}")))?;
+        .map_err(|e| PipelineError::Project(format!("failed to parse sources.json: {e}")))?;
     Ok(with_verification(&research, &sources))
 }
 
@@ -622,12 +832,14 @@ fn leading_heading(body: &str) -> Option<String> {
     }
 }
 
-fn write_state(state: &ProjectState, dir: &Path) -> CliResult<()> {
+/// Write state.json, stamping `updated_unix`.
+pub(crate) fn write_state(state: &mut ProjectState, dir: &Path) -> PipelineResult<()> {
+    state.updated_unix = Some(unix_now());
     let json = state.to_json().map_err(map_core_err)?;
     write_file(&dir.join("state.json"), &json)
 }
 
-fn write_file(path: &Path, contents: &str) -> CliResult<()> {
+fn write_file(path: &Path, contents: &str) -> PipelineResult<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -635,17 +847,11 @@ fn write_file(path: &Path, contents: &str) -> CliResult<()> {
     Ok(())
 }
 
-fn read_file(path: &Path) -> CliResult<String> {
+fn read_file(path: &Path) -> PipelineResult<String> {
     std::fs::read_to_string(path)
-        .map_err(|e| CliError::project(format!("failed to read {}: {e}", path.display())))
+        .map_err(|e| PipelineError::project(format!("failed to read {}: {e}", path.display())))
 }
 
-fn progress(config: &PipelineConfig, msg: &str) {
-    if config.verbose {
-        println!("[autoessay] {msg}");
-    }
-}
-
-fn map_core_err(e: autoessay_core::CoreError) -> CliError {
-    CliError::Project(e.to_string())
+fn map_core_err(e: autoessay_core::CoreError) -> PipelineError {
+    PipelineError::Project(e.to_string())
 }

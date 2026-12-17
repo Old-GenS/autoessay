@@ -50,7 +50,7 @@ impl VerificationOutcome {
 }
 
 /// Counts from a verification pass.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct VerificationSummary {
     /// Sources examined.
     pub total: usize,

@@ -26,7 +26,9 @@ pub use eval::{
 };
 pub use metrics::StyleMetrics;
 pub use program::{load_program_file, load_program_section};
-pub use state::{Phase, ProjectState, Scores, SectionState, SectionStatus, Source, SourcesFile};
+pub use state::{
+    Phase, ProjectState, RunStatus, Scores, SectionState, SectionStatus, Source, SourcesFile,
+};
 pub use style::{
     builtin_styles, load_all_profiles, load_profile, load_profile_bytes, CitationVerification,
     Contractions, FirstPerson, HallucinationGate, PassiveVoice, StyleProfile,
