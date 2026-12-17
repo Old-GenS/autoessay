@@ -291,7 +291,7 @@ function PanelTab({ detail }: { detail: ProjectDetail }) {
         <div className="mb-3 flex items-baseline justify-between gap-4">
           <div>
             <h2 className="text-lg">Reader panel</h2>
-            <p className="hint">Three imagined readers react to the finished essay.</p>
+            <p className="hint">A domain expert, a general reader and an editor each react to the finished essay.</p>
           </div>
           <button className="btn" disabled={busy || pending || noEssay} onClick={() => panel.mutate()}>
             {panel.isPending ? "Reading…" : detail.panel_md ? "Ask again" : "Ask the panel"}

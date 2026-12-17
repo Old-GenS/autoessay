@@ -8,6 +8,8 @@ Inspired by the modify→evaluate→keep/discard loop from [NousResearch/autonov
 > [`rust/README.md`](rust/README.md) for the working quick start. The original
 > Python prototype lives in [`src/`](src/) and is kept for reference; it has no
 > end-to-end orchestrator. The design vision is in [`ARCHITECTURE.md`](ARCHITECTURE.md).
+> A Windows desktop app over the same pipeline is in
+> [`rust/apps/desktop`](rust/apps/desktop/README.md).
 
 ---
 
