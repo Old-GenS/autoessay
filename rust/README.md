@@ -180,7 +180,13 @@ schema.
 |---|---|
 | `autoessay-core` | Domain types (style profiles, evaluation + claims + outline review, project/source state, mechanical style metrics), program.md loader |
 | `autoessay-providers` | LLM registry + HTTP client (OpenAI-compatible & Anthropic, structured outputs, cached-token usage), role→tier routing, retries |
-| `autoessay-cli` | Pipeline phases, Crossref source verification, orchestrator, clap CLI |
+| `autoessay-pipeline` | Pipeline phases, Crossref source verification, orchestrator, progress events, cancel, project reading and export |
+| `autoessay-cli` | clap CLI over the pipeline |
+| `apps/desktop` | Windows desktop app (Tauri 2 + React); see [`apps/desktop/README.md`](apps/desktop/README.md) |
+
+Plain `cargo build` and `cargo test` cover the CLI crates only. Add `--workspace`
+(or `-p autoessay-desktop`) to include the desktop app, which needs the WebView
+libraries on Linux.
 
 ---
 
@@ -202,8 +208,9 @@ Deliberately out of scope (see `../../ARCHITECTURE.md` for the fuller vision):
 ## Development
 
 ```sh
-cargo test --workspace          # 152 tests, all offline (no network, no API keys)
-cargo clippy --all-targets -- -D warnings
+cargo test                      # CLI crates, all offline (no network, no API keys)
+cargo test --workspace          # also the desktop app's Rust tests
+cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 Tests never call a real LLM: phases take an `LlmClient` trait object, with

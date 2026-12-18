@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-save-section"
+description = "Enables the save_section command without any pre-configured scope."
+commands.allow = ["save_section"]
+
+[[permission]]
+identifier = "deny-save-section"
+description = "Denies the save_section command without any pre-configured scope."
+commands.deny = ["save_section"]

@@ -1,0 +1,33 @@
+[package]
+name = "autoessay-pipeline"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The autoessay engine: the pipeline phases, the end-to-end orchestrator, progress events, cancellation, the pre-run check and project files. Shared by the CLI and the desktop app."
+
+# This crate owns everything both front ends need. It does not depend on clap
+# and never prints on its own: progress goes through an EventSink, so the CLI
+# prints it and the desktop app streams it to its window.
+[dependencies]
+autoessay-core = { path = "../autoessay-core" }
+autoessay-providers = { path = "../autoessay-providers" }
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+reqwest.workspace = true
+regex.workspace = true
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["full"] }
+
+[lints]
+workspace = true
+
+[lib]
+name = "autoessay_pipeline"
+path = "src/lib.rs"

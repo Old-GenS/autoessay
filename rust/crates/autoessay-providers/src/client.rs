@@ -98,7 +98,11 @@ pub struct Provider {
 impl Provider {
     /// Build a provider on the default 120s-timeout HTTP client.
     pub fn new(registry: ProviderRegistry) -> Self {
-        Self::with_client(registry, build_client(REQUEST_TIMEOUT), RetryPolicy::default())
+        Self::with_client(
+            registry,
+            build_client(REQUEST_TIMEOUT),
+            RetryPolicy::default(),
+        )
     }
 
     /// Build a provider with an explicit HTTP client and retry policy.
@@ -540,9 +544,8 @@ impl Provider {
 
         // Unreachable: the loop either returns Ok or returns Err on the final
         // attempt. Keep the error value rather than panicking if that changes.
-        Err(last_error.unwrap_or_else(|| {
-            ProviderError::response_parse("retry loop ended without a result")
-        }))
+        Err(last_error
+            .unwrap_or_else(|| ProviderError::response_parse("retry loop ended without a result")))
     }
 
     fn set_last_provider(&self, name: String) {

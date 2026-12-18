@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-list-styles"
+description = "Enables the list_styles command without any pre-configured scope."
+commands.allow = ["list_styles"]
+
+[[permission]]
+identifier = "deny-list-styles"
+description = "Denies the list_styles command without any pre-configured scope."
+commands.deny = ["list_styles"]

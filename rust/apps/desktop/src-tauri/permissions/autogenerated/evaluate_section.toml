@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-evaluate-section"
+description = "Enables the evaluate_section command without any pre-configured scope."
+commands.allow = ["evaluate_section"]
+
+[[permission]]
+identifier = "deny-evaluate-section"
+description = "Denies the evaluate_section command without any pre-configured scope."
+commands.deny = ["evaluate_section"]

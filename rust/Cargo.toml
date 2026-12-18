@@ -3,6 +3,16 @@ resolver = "2"
 members = [
     "crates/autoessay-core",
     "crates/autoessay-providers",
+    "crates/autoessay-pipeline",
+    "crates/autoessay-cli",
+    "apps/desktop/src-tauri",
+]
+# Plain `cargo build` and `cargo test` skip the desktop app, which needs the
+# WebView libraries on Linux. Use `--workspace` or `-p autoessay-desktop`.
+default-members = [
+    "crates/autoessay-core",
+    "crates/autoessay-providers",
+    "crates/autoessay-pipeline",
     "crates/autoessay-cli",
 ]
 
@@ -18,12 +28,13 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml = "0.9"
 thiserror = "1"
-anyhow = "1"
 tokio = { version = "1", features = ["full"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 clap = { version = "4", features = ["derive"] }
 dirs = "5"
 dotenvy = "0.15"
+tokio-util = "0.7"
+regex = "1"
 
 # These three are the whole point of the Rust rewrite: error paths must be
 # explicit values, not panics. They are enforced on library/binary code.

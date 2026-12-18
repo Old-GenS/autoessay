@@ -1,4 +1,3 @@
-
 //! ProviderRegistry tests — port of TestProviderRegistry in
 //! autoessay/tests/test_provider.py.
 
@@ -94,7 +93,10 @@ fn resolve_provider_no_available_errors() {
     let err = reg.resolve_provider(Tier::Fast, None, None).unwrap_err();
     let msg = err.to_string();
     assert!(msg.contains("No available providers"), "msg={msg}");
-    assert!(msg.contains("Set at least one provider API key."), "msg={msg}");
+    assert!(
+        msg.contains("Set at least one provider API key."),
+        "msg={msg}"
+    );
 }
 
 #[test]

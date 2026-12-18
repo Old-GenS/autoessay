@@ -1,4 +1,3 @@
-
 //! Provider HTTP-layer tests — port of TestProviderOpenAICompatible /
 //! TestProviderAnthropic / TestProviderAntiSelfReview in
 //! autoessay/tests/test_provider.py, plus the retry and error cases from the
@@ -27,10 +26,10 @@ async fn openai_happy_path_parses_content_usage_and_model() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/deepseek/v1/chat/completions"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(openai_body(
-            "Hello from DeepSeek",
-            "deepseek-chat",
-        )))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(openai_body("Hello from DeepSeek", "deepseek-chat")),
+        )
         .mount(&server)
         .await;
 
@@ -84,13 +83,19 @@ async fn openai_request_body_and_headers_match_python() {
     let log = provider.request_log();
     assert_eq!(log.len(), 1);
     assert_eq!(log[0].api_type, ApiType::OpenAi);
-    assert_eq!(log[0].url, format!("{}/deepseek/v1/chat/completions", server.uri()));
+    assert_eq!(
+        log[0].url,
+        format!("{}/deepseek/v1/chat/completions", server.uri())
+    );
 
     let body = &log[0].body;
     assert_eq!(body["model"], "deepseek-chat");
     assert_eq!(body["max_tokens"], 1234);
     assert_eq!(body["temperature"], 0.25);
-    assert!(body.get("system").is_none(), "openai body has no system key");
+    assert!(
+        body.get("system").is_none(),
+        "openai body has no system key"
+    );
     let messages = body["messages"].as_array().unwrap();
     assert_eq!(
         messages[0],
@@ -141,10 +146,10 @@ async fn anthropic_system_prompt_is_top_level_and_no_system_message() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/anthropic/v1/messages"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(anthropic_body(
-            "ok",
-            "claude-sonnet-4-20250514",
-        )))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(anthropic_body("ok", "claude-sonnet-4-20250514")),
+        )
         .mount(&server)
         .await;
 
@@ -177,10 +182,9 @@ async fn chat_for_role_resolves_tier_from_roles_map() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/deepseek/v1/chat/completions"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(openai_body(
-            "result",
-            "deepseek-reasoner",
-        )))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(openai_body("result", "deepseek-reasoner")),
+        )
         .mount(&server)
         .await;
 
@@ -208,24 +212,26 @@ async fn anti_self_review_exclude_routes_to_other_provider() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/anthropic/v1/messages"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(anthropic_body(
-            "draft",
-            "claude-sonnet-4-20250514",
-        )))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(anthropic_body("draft", "claude-sonnet-4-20250514")),
+        )
         .mount(&server)
         .await;
     Mock::given(method("POST"))
         .and(path("/deepseek/v1/chat/completions"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(openai_body(
-            "eval",
-            "deepseek-chat",
-        )))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(openai_body("eval", "deepseek-chat")),
+        )
         .mount(&server)
         .await;
 
     let provider = provider_for(
         &server,
-        &[("DEEPSEEK_API_KEY", "sk-ds"), ("ANTHROPIC_API_KEY", "sk-ant")],
+        &[
+            ("DEEPSEEK_API_KEY", "sk-ds"),
+            ("ANTHROPIC_API_KEY", "sk-ant"),
+        ],
     );
     let messages = [Message::user("Write")];
 
@@ -279,10 +285,9 @@ async fn retries_on_503_then_succeeds_with_exactly_two_requests() {
         .await;
     Mock::given(method("POST"))
         .and(path("/deepseek/v1/chat/completions"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(openai_body(
-            "finally ok",
-            "deepseek-chat",
-        )))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(openai_body("finally ok", "deepseek-chat")),
+        )
         .with_priority(2)
         .mount(&server)
         .await;
@@ -394,7 +399,10 @@ async fn missing_api_key_errors_before_any_http() {
         .await
         .unwrap_err();
 
-    assert!(matches!(err, ProviderError::NoProvider { .. }), "got {err:?}");
+    assert!(
+        matches!(err, ProviderError::NoProvider { .. }),
+        "got {err:?}"
+    );
     assert!(err.to_string().contains("No available providers"));
     assert_eq!(provider.request_count(), 0);
 }
@@ -423,7 +431,10 @@ async fn missing_key_error_when_env_key_disappears_after_resolution() {
         .unwrap_err();
 
     // An empty key means the provider is not available at all.
-    assert!(matches!(err, ProviderError::NoProvider { .. }), "got {err:?}");
+    assert!(
+        matches!(err, ProviderError::NoProvider { .. }),
+        "got {err:?}"
+    );
     assert_eq!(provider.request_count(), 0);
 }
 
@@ -450,7 +461,10 @@ async fn malformed_response_body_reports_response_parse() {
         .await
         .unwrap_err();
 
-    assert!(matches!(err, ProviderError::ResponseParse(_)), "got {err:?}");
+    assert!(
+        matches!(err, ProviderError::ResponseParse(_)),
+        "got {err:?}"
+    );
 }
 
 #[tokio::test]
@@ -545,7 +559,10 @@ async fn openai_sends_json_object_response_format() {
         .unwrap();
 
     let body = &provider.request_log()[0].body;
-    assert_eq!(body["response_format"], serde_json::json!({"type": "json_object"}));
+    assert_eq!(
+        body["response_format"],
+        serde_json::json!({"type": "json_object"})
+    );
 }
 
 #[tokio::test]

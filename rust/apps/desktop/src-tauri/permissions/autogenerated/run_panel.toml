@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-run-panel"
+description = "Enables the run_panel command without any pre-configured scope."
+commands.allow = ["run_panel"]
+
+[[permission]]
+identifier = "deny-run-panel"
+description = "Denies the run_panel command without any pre-configured scope."
+commands.deny = ["run_panel"]

@@ -1,0 +1,45 @@
+name: Release desktop app
+
+# Push a tag like app-v0.1.0 to build the Windows installer and attach it to
+# a draft GitHub release. Nothing is published until someone publishes the
+# draft by hand.
+on:
+  push:
+    tags: ["app-v*"]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: rust/apps/desktop/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Install front-end dependencies
+        working-directory: rust/apps/desktop
+        run: npm ci
+
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: rust/apps/desktop
+          args: --bundles nsis
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          releaseName: ${{ github.ref_type == 'tag' && 'autoessay desktop __VERSION__' || '' }}
+          releaseBody: "Windows installer for the autoessay desktop app. It isn't code-signed yet, so Windows SmartScreen may warn before it runs."
+          releaseDraft: true
+          uploadWorkflowArtifacts: true

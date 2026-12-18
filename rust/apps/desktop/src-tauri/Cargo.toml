@@ -1,0 +1,39 @@
+[package]
+name = "autoessay-desktop"
+description = "autoessay desktop app (Tauri 2) for Windows"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "autoessay_desktop_lib"
+path = "src/lib.rs"
+
+[[bin]]
+name = "autoessay-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+autoessay-core = { path = "../../../crates/autoessay-core" }
+autoessay-providers = { path = "../../../crates/autoessay-providers" }
+autoessay-pipeline = { path = "../../../crates/autoessay-pipeline" }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-window-state = "2"
+keyring = "4"
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+reqwest = { workspace = true }
+dirs = { workspace = true }
+dotenvy = { workspace = true }
+
+[lints]
+workspace = true

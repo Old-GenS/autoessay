@@ -4,12 +4,7 @@
 //! (mirroring the Python _env hook) and talks to a local wiremock server, so
 //! the suite runs fully offline and never touches process env.
 
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    dead_code
-)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, dead_code)]
 
 use std::collections::HashMap;
 
