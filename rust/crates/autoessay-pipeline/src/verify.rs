@@ -140,17 +140,15 @@ pub async fn verify_sources<R: MetadataResolver>(
     resolver: &R,
 ) -> VerificationSummary {
     let mut summary = VerificationSummary::default();
-    let total = sources.sources.len();
-    for index in 0..total {
+    for (index, source) in sources.sources.iter_mut().enumerate() {
         if index > 0 {
             let delay = resolver.request_delay();
             if !delay.is_zero() {
                 tokio::time::sleep(delay).await;
             }
         }
-        let snapshot = sources.sources[index].clone();
-        let (outcome, note) = verify_one(&snapshot, resolver).await;
-        apply_verdict(&mut sources.sources[index], outcome, &note);
+        let (outcome, note) = verify_one(source, resolver).await;
+        apply_verdict(source, outcome, &note);
         summary.total += 1;
         summary.record(outcome);
     }

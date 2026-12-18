@@ -294,7 +294,6 @@ dependencies = [
  "autoessay-pipeline",
  "autoessay-providers",
  "clap",
- "dirs 5.0.1",
  "dotenvy",
  "serde",
  "serde_json",
@@ -340,7 +339,6 @@ version = "0.1.0"
 dependencies = [
  "autoessay-core",
  "autoessay-providers",
- "dotenvy",
  "pulldown-cmark",
  "regex",
  "reqwest 0.12.28",
