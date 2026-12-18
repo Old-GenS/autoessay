@@ -7,6 +7,7 @@ import { ErrorNote } from "../components/ErrorNote";
 import { Markdown } from "../components/Markdown";
 import { StatusBadge } from "../components/StatusBadge";
 import { fmtScore } from "../lib/format";
+import { revealLabel } from "../lib/platform";
 import { useNav, type ProjectTab } from "../lib/nav";
 import { SectionsTab } from "./SectionsTab";
 
@@ -41,7 +42,7 @@ export function ProjectScreen({ dir, tab = "essay" }: { dir: string; tab?: Proje
                 </span>
                 <span>Score {fmtScore(detail.summary.overall_score)}</span>
                 <button className="btn-link" onClick={() => void revealItemInDir(dir)}>
-                  Show in Explorer
+                  {revealLabel()}
                 </button>
               </p>
             </div>

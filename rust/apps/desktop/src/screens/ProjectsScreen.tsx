@@ -5,6 +5,7 @@ import { commands, type ProjectSummary } from "../bindings";
 import { ErrorNote } from "../components/ErrorNote";
 import { StatusBadge } from "../components/StatusBadge";
 import { fmtAgo, fmtScore } from "../lib/format";
+import { revealLabel } from "../lib/platform";
 import { useNav } from "../lib/nav";
 
 export function ProjectsScreen() {
@@ -98,7 +99,7 @@ export function ProjectsScreen() {
                   <td className="px-4 py-2.5">
                     <div className="flex justify-end gap-3 whitespace-nowrap">
                       <button className="btn-link" onClick={() => void revealItemInDir(p.dir)}>
-                        Show in Explorer
+                        {revealLabel()}
                       </button>
                       <button
                         className="btn-link"

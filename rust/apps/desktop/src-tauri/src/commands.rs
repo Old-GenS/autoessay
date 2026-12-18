@@ -30,14 +30,22 @@ pub struct AppState {
     pub settings: Mutex<Settings>,
     pub keys: Arc<dyn KeyStore>,
     pub jobs: Arc<JobRegistry>,
-    /// A developer's `.env` file, read as the last key source.
-    pub dotenv: Option<PathBuf>,
+    /// `.env` files read as the last key source, first found wins: one in
+    /// the app's config folder (for machines with no usable keyring), then
+    /// one in the working folder (for developers).
+    pub dotenv: Vec<PathBuf>,
 }
 
 impl AppState {
     pub fn new(settings_path: PathBuf, keys: Arc<dyn KeyStore>) -> Self {
         let settings = settings::load(&settings_path);
-        let dotenv = std::env::current_dir().ok().map(|d| d.join(".env"));
+        let mut dotenv = Vec::new();
+        if let Some(dir) = settings_path.parent() {
+            dotenv.push(dir.join(".env"));
+        }
+        if let Ok(dir) = std::env::current_dir() {
+            dotenv.push(dir.join(".env"));
+        }
         AppState {
             settings_path,
             settings: Mutex::new(settings),
@@ -56,7 +64,14 @@ impl AppState {
             .ok()
             .map(|v| HashMap::from([(keys::ENV_KEY.to_string(), v)]))
             .unwrap_or_default();
-        keys::resolve_key(self.keys.as_ref(), &env, self.dotenv.as_deref())
+        let dotenv = self.dotenv.iter().find(|p| p.is_file());
+        keys::resolve_key(self.keys.as_ref(), &env, dotenv.map(PathBuf::as_path))
+    }
+
+    fn key_status(&self) -> KeyStatus {
+        let mut status = self.resolved_key().status();
+        status.env_file = self.dotenv.first().map(|p| p.display().to_string());
+        status
     }
 
     fn llm(&self) -> AppResult<engine::DesktopLlm> {
@@ -493,22 +508,22 @@ pub fn delete_project(state: State<'_, AppState>, dir: String) -> AppResult<()> 
 pub fn set_api_key(state: State<'_, AppState>, key: String) -> AppResult<KeyStatus> {
     let key = keys::check_key_shape(&key).map_err(|m| AppError::invalid(m, Some("key")))?;
     state.keys.set(&key).map_err(|e| AppError::Internal {
-        message: format!("Couldn't save the key in Windows Credential Manager: {e}"),
+        message: format!("Couldn't save the key in {}: {e}", keys::STORE_NAME),
     })?;
-    Ok(state.resolved_key().status())
+    Ok(state.key_status())
 }
 
 #[tauri::command]
 pub fn has_api_key(state: State<'_, AppState>) -> KeyStatus {
-    state.resolved_key().status()
+    state.key_status()
 }
 
 #[tauri::command]
 pub fn delete_api_key(state: State<'_, AppState>) -> AppResult<KeyStatus> {
     state.keys.delete().map_err(|e| AppError::Internal {
-        message: format!("Couldn't remove the key from Windows Credential Manager: {e}"),
+        message: format!("Couldn't remove the key from {}: {e}", keys::STORE_NAME),
     })?;
-    Ok(state.resolved_key().status())
+    Ok(state.key_status())
 }
 
 /// What OpenRouter said about the key.

@@ -1,10 +1,12 @@
 //! Where the OpenRouter key lives.
 //!
-//! The key is stored in Windows Credential Manager (service `autoessay`, user
-//! `openrouter`) through the `keyring` crate. At run time it is looked up in
-//! this order: Credential Manager, then `OPENROUTER_API_KEY` in the
-//! environment, then a `.env` file. No command ever returns the key to the
-//! window; it only goes into the provider registry's environment map.
+//! The key is stored in the system's credential store (service `autoessay`,
+//! user `openrouter`) through the `keyring` crate: Credential Manager on
+//! Windows, Keychain on macOS, the Secret Service (GNOME Keyring or KWallet)
+//! on Linux. At run time it is looked up in this order: that store, then
+//! `OPENROUTER_API_KEY` in the environment, then a `.env` file. No command
+//! ever returns the key to the window; it only goes into the provider
+//! registry's environment map.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -16,6 +18,16 @@ use serde::Serialize;
 pub const SERVICE: &str = "autoessay";
 /// Credential Manager user name.
 pub const USER: &str = "openrouter";
+/// The credential store's name, as people know it on this system.
+#[cfg(target_os = "windows")]
+pub const STORE_NAME: &str = "Windows Credential Manager";
+/// The credential store's name, as people know it on this system.
+#[cfg(target_os = "macos")]
+pub const STORE_NAME: &str = "the macOS Keychain";
+/// The credential store's name, as people know it on this system.
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+pub const STORE_NAME: &str = "the system keyring";
+
 /// Environment variable the providers config reads.
 pub const ENV_KEY: &str = "OPENROUTER_API_KEY";
 
@@ -29,7 +41,7 @@ pub trait KeyStore: Send + Sync {
     fn delete(&self) -> Result<(), String>;
 }
 
-/// The operating system's credential store (Credential Manager on Windows).
+/// The operating system's credential store (see [`STORE_NAME`]).
 pub struct OsKeyStore;
 
 impl OsKeyStore {
@@ -98,6 +110,10 @@ pub struct KeyStatus {
     pub source: KeySource,
     /// Set when the credential store itself could not be read.
     pub store_error: Option<String>,
+    /// The credential store's name on this system.
+    pub store_name: &'static str,
+    /// The `.env` file the app reads when the store can't be used.
+    pub env_file: Option<String>,
 }
 
 /// The key and where it came from. Never serialized.
@@ -113,6 +129,8 @@ impl ResolvedKey {
             present: self.key.is_some(),
             source: self.source,
             store_error: self.store_error.clone(),
+            store_name: STORE_NAME,
+            env_file: None,
         }
     }
 

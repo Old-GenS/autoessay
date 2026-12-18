@@ -29,6 +29,17 @@ const view: SettingsView = {
   projects_root: "C:/Users/sz/Documents/autoessay",
 };
 
+function status(patch: Partial<KeyStatus>): KeyStatus {
+  return {
+    present: false,
+    source: "none",
+    store_error: null,
+    store_name: "the macOS Keychain",
+    env_file: "/home/deck/.config/com.autoessay.desktop/.env",
+    ...patch,
+  };
+}
+
 function backend(initial: KeyStatus) {
   let key = initial;
   const calls: { cmd: string; args: unknown }[] = [];
@@ -38,7 +49,7 @@ function backend(initial: KeyStatus) {
       case "has_api_key":
         return key;
       case "set_api_key":
-        key = { present: true, source: "credential_manager", store_error: null };
+        key = { ...key, present: true, source: "credential_manager", store_error: null };
         return key;
       case "test_api_key":
         return { outcome: "rejected" };
@@ -57,7 +68,7 @@ function backend(initial: KeyStatus) {
 
 describe("Settings", () => {
   it("saves a key and never shows it again", async () => {
-    const calls = backend({ present: false, source: "none", store_error: null });
+    const calls = backend(status({}));
     const user = userEvent.setup();
     renderWithQuery(<SettingsScreen firstRun />);
 
@@ -66,14 +77,21 @@ describe("Settings", () => {
     await user.type(field, "sk-or-secret");
     await user.click(screen.getByRole("button", { name: "Save key" }));
 
-    expect(await screen.findByText("Saved in Windows Credential Manager.")).toBeInTheDocument();
+    expect(await screen.findByText("Saved in the macOS Keychain.")).toBeInTheDocument();
     expect(calls.find((c) => c.cmd === "set_api_key")?.args).toEqual({ key: "sk-or-secret" });
     expect(screen.queryByDisplayValue("sk-or-secret")).toBeNull();
     expect(screen.queryByLabelText("API key")).toBeNull();
   });
 
+  it("explains the .env file when there's no keyring", async () => {
+    backend(status({ store_error: "No default store has been set" }));
+    renderWithQuery(<SettingsScreen firstRun />);
+    expect(await screen.findByText("/home/deck/.config/com.autoessay.desktop/.env")).toBeInTheDocument();
+    expect(screen.getByText("OPENROUTER_API_KEY=your-key")).toBeInTheDocument();
+  });
+
   it("says when OpenRouter turns the key down", async () => {
-    backend({ present: true, source: "environment", store_error: null });
+    backend(status({ present: true, source: "environment" }));
     const user = userEvent.setup();
     renderWithQuery(<SettingsScreen />);
     await user.click(await screen.findByRole("button", { name: "Test key" }));
@@ -83,7 +101,7 @@ describe("Settings", () => {
   });
 
   it("saves the models it was given", async () => {
-    const calls = backend({ present: true, source: "credential_manager", store_error: null });
+    const calls = backend(status({ present: true, source: "credential_manager" }));
     const user = userEvent.setup();
     renderWithQuery(<SettingsScreen />);
     const writer = await screen.findByLabelText("Writer");

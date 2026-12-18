@@ -2,7 +2,7 @@
 //!
 //! The window talks to Rust only through the commands in [`commands`]; a
 //! run's progress streams back over a Tauri channel. The OpenRouter key stays
-//! in Windows Credential Manager and never reaches the window.
+//! in the system credential store and never reaches the window.
 
 pub mod commands;
 pub mod engine;

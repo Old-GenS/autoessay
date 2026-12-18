@@ -5,12 +5,18 @@ import { commands, type KeySource, type KeyTest, type Settings, type SettingsVie
 import { ErrorNote } from "../components/ErrorNote";
 import { AUDIENCE_LABELS } from "../lib/format";
 
-const SOURCE: Record<KeySource, string> = {
-  credential_manager: "Saved in Windows Credential Manager.",
-  environment: "Read from the OPENROUTER_API_KEY environment variable.",
-  dot_env: "Read from a .env file.",
-  none: "No key yet.",
-};
+function sourceText(source: KeySource, storeName: string): string {
+  switch (source) {
+    case "credential_manager":
+      return `Saved in ${storeName}.`;
+    case "environment":
+      return "Read from the OPENROUTER_API_KEY environment variable.";
+    case "dot_env":
+      return "Read from a .env file.";
+    case "none":
+      return "No key yet.";
+  }
+}
 
 function testMessage(result: KeyTest): { text: string; good: boolean } {
   switch (result.outcome) {
@@ -79,9 +85,20 @@ function KeySection() {
       {status.error && <ErrorNote error={status.error} />}
       {s && (
         <p className="mb-3">
-          {SOURCE[s.source]}
-          {s.store_error && <span className="hint block">Credential Manager: {s.store_error}</span>}
+          {sourceText(s.source, s.store_name)}
+          {s.store_error && s.present && <span className="hint block">Key store: {s.store_error}</span>}
         </p>
+      )}
+      {s?.store_error && !s.present && (
+        <div className="mb-3 rounded-md border border-rule bg-desk/50 px-3 py-2">
+          <p>
+            This computer has no keyring the app can use, so it can't save the key itself. Put this line
+            in {s.env_file ? <code className="break-all">{s.env_file}</code> : "a .env file next to the app"},
+            then reopen the app:
+          </p>
+          <pre className="mt-1 select-all">OPENROUTER_API_KEY=your-key</pre>
+          <p className="hint mt-1">Or turn on demo mode below to try the app without a key.</p>
+        </div>
       )}
 
       {showForm ? (

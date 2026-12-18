@@ -278,6 +278,10 @@ export interface KeyStatus {
   present: boolean;
   source: KeySource;
   store_error: string | null;
+  /** The credential store's name here, e.g. "the macOS Keychain". */
+  store_name: string;
+  /** The .env file read when the store can't be used. */
+  env_file: string | null;
 }
 
 export type KeyTest =

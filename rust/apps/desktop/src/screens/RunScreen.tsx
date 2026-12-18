@@ -6,6 +6,7 @@ import { ErrorNote } from "../components/ErrorNote";
 import { ScoreMarks } from "../components/ScoreMarks";
 import { StageStepper } from "../components/StageStepper";
 import { fmtElapsed, fmtTokens } from "../lib/format";
+import { revealLabel } from "../lib/platform";
 import { useNav } from "../lib/nav";
 import { stageName, useRun, type SectionRow } from "../lib/runStore";
 
@@ -195,7 +196,7 @@ export function RunScreen() {
         </span>
         {run.projectDir && (
           <button className="btn-link" onClick={() => void revealItemInDir(run.projectDir as string)}>
-            Show folder in Explorer
+            {revealLabel()}
           </button>
         )}
       </footer>
