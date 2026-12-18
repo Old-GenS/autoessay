@@ -15,7 +15,7 @@
         "label": "main",
         "title": "autoessay",
         "width": 1240,
-        "height": 820,
+        "height": 760,
         "minWidth": 960,
         "minHeight": 640
       }
@@ -26,7 +26,12 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis",
+      "app",
+      "dmg",
+      "appimage"
+    ],
     "category": "Productivity",
     "shortDescription": "Write sourced essays with a draft, score and revise loop",
     "icon": [
@@ -42,6 +47,15 @@
       },
       "nsis": {
         "installMode": "currentUser"
+      }
+    },
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "11.0"
+    },
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": false
       }
     }
   }
